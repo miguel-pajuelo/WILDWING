@@ -2,12 +2,19 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// Física de vuelo del pájaro (estilo arcade):
-///  - Sin pulsar nada: vuela aleteando, recto y a velocidad lenta (flySpeed), sin perder altura.
-///  - W (planear): alas quietas, va más rápido (glideSpeed) y baja muy suavemente.
-///  - Aletazo (Espacio): cada uno da un impulso hacia arriba que se va apagando.
-///  - Shift (picado): el morro baja mucho y la gravedad le acelera; al salir conserva la inercia.
-///  - A / D: gira.
+/// Física de vuelo del pájaro. La velocidad NO se fija: sale de sumar fuerzas (aceleraciones) cada paso:
+///
+///   aceleración = empuje de las alas + gravedad (según la inclinación) - rozamiento del aire
+///
+///  - Empuje: volando normal las alas dan un empuje suave constante; cada aletazo (Espacio) da un empujón
+///    extra hacia delante y hacia arriba. Planeando (W) o en picado (Shift) las alas no empujan.
+///  - Gravedad: apuntando hacia abajo (planeo, picado) acelera; apuntando hacia arriba (subiendo) frena.
+///  - Rozamiento del aire: crece con el cuadrado de la velocidad, así que nunca se acelera infinitamente
+///    (hay una velocidad máxima natural). Depende de la postura: alas abiertas frenan mucho, planeando
+///    poco y en picado (alas plegadas) menos aún.
+///  Resultado: en picado gana mucha velocidad; al pasar a planear conserva buena parte y la va perdiendo
+///  poco a poco (la aceleración pasa a ser negativa enseguida); al subir le cuesta, porque lucha contra la
+///  gravedad; y si va demasiado lento pierde sustentación y cae.
 ///
 /// No sabe de dónde vienen las órdenes: las lee de un BirdInputSource.
 /// Va en el objeto "Player" (el padre), junto con un Rigidbody y un Collider.
@@ -19,17 +26,42 @@ public class BirdController : MonoBehaviour
     [Tooltip("De dónde salen las órdenes (teclado, cámara...). Si se deja vacío, busca uno en este mismo objeto.")]
     [SerializeField] private BirdInputSource inputSource;
 
-    [Header("Velocidad (m/s)")]
-    [Tooltip("Velocidad volando normal, aleteando, sin pulsar nada.")]
-    [SerializeField] private float flySpeed = 7f;
-    [Tooltip("Velocidad planeando (W).")]
-    [SerializeField] private float glideSpeed = 14f;
-    [SerializeField] private float minSpeed = 2f;
-    [SerializeField] private float maxSpeed = 25f;
-    [Tooltip("Multiplica la gravedad que acelera al pájaro cuando apunta hacia abajo (picado). 1 = gravedad real.")]
-    [Range(0f, 1f)] [SerializeField] private float gravityMultiplier = 0.4f;
-    [Tooltip("Lo rápido (m/s²) que la velocidad vuelve a su objetivo (acelerar al planear, frenar tras un picado).")]
-    [SerializeField] private float speedChangeRate = 3f;
+    [Header("Velocidad: límites (m/s)")]
+    [Tooltip("Velocidad al empezar.")]
+    [SerializeField] private float startFlightSpeed = 35f;
+    [Tooltip("Por debajo de esto no baja nunca (el pájaro no se para en el aire).")]
+    [SerializeField] private float minFlightSpeed = 10f;
+    [Tooltip("Tope de seguridad. Normalmente el rozamiento ya impide llegar aquí.")]
+    [SerializeField] private float maxFlightSpeed = 140f;
+
+    [Header("Empuje de las alas (m/s²)")]
+    [Tooltip("Empuje constante volando normal (aleteo de crucero, sin pulsar nada). " +
+             "Con el rozamiento normal da una velocidad de crucero ≈ sqrt(empuje / rozamiento).")]
+    [SerializeField] private float idleFlapThrust = 0.625f;
+    [Tooltip("Velocidad hacia delante (m/s) que suma cada aletazo, repartida durante el golpe de ala.")]
+    [SerializeField] private float flapForwardImpulse = 6f;
+
+    [Header("Rozamiento del aire (fuerza = coeficiente · velocidad²)")]
+    [Tooltip("Alas abiertas aleteando: frenan bastante.")]
+    [SerializeField] private float dragFlapping = 0.002f;
+    [Tooltip("Planeando (W): alas extendidas y quietas, poco rozamiento -> conserva la velocidad.")]
+    [SerializeField] private float dragGliding = 0.0006f;
+    [Tooltip("Picado (Shift): alas plegadas, forma aerodinámica.")]
+    [SerializeField] private float dragDiving = 0.0013f;
+
+    [Header("Gravedad")]
+    [Tooltip("Cuánto acelera la gravedad al apuntar hacia abajo (1 = gravedad real). Más alto = picados más rápidos.")]
+    [SerializeField] private float downhillGravityScale = 3f;
+    [Tooltip("Cuánto frena la gravedad al subir apuntando hacia arriba (1 = gravedad real).")]
+    [SerializeField] private float uphillGravityScale = 1f;
+    [Tooltip("Gravedad contra la que lucha el empuje vertical de cada aletazo (1 = gravedad real).")]
+    [SerializeField] private float liftGravityScale = 1f;
+
+    [Header("Pérdida de sustentación")]
+    [Tooltip("Por debajo de esta velocidad las alas no sostienen bien y empieza a caer.")]
+    [SerializeField] private float stallSpeedThreshold = 12f;
+    [Tooltip("Velocidad de caída (m/s) cuando va a la velocidad mínima.")]
+    [SerializeField] private float stallSinkSpeed = 10f;
 
     [Header("Ángulo del morro (grados, positivo = hacia abajo)")]
     [Tooltip("Inclinación al planear: un poco hacia abajo, así pierde altura poco a poco.")]
@@ -37,52 +69,95 @@ public class BirdController : MonoBehaviour
     [SerializeField] private float divePitch = 45f;
     [Tooltip("Velocidad a la que el morro alcanza el ángulo objetivo (grados/s).")]
     [SerializeField] private float pitchResponse = 90f;
+    [Tooltip("Ángulo de morro hacia arriba (grados) cuando sube con fuerza. Es el equivalente a Dive Pitch pero hacia arriba.")]
+    [SerializeField] private float climbPitchAngle = 40f;
+    [Tooltip("Velocidad de subida (m/s) a partir de la cual el morro llega al ángulo completo. Más bajo = se inclina antes.")]
+    [SerializeField] private float climbRateForFullPitch = 1.5f;
+    [Tooltip("Velocidad a la que el morro sube/baja al empezar o dejar de subir (grados/s).")]
+    [SerializeField] private float climbPitchResponse = 120f;
+
+    [Header("Subida empinada (aletear seguido)")]
+    [Tooltip("Ángulo máximo hacia arriba (grados) aleteando sin parar. Tope para que no dé la vuelta.")]
+    [Range(0f, 85f)] [SerializeField] private float maxSteepClimbAngle = 75f;
+    [Tooltip("Cuánta 'intensidad de subida' (0..1) suma cada aletazo. 0.25 = hacen falta ~4 aletazos seguidos para el ángulo máximo.")]
+    [Range(0f, 1f)] [SerializeField] private float steepnessPerFlap = 0.25f;
+    [Tooltip("Lo rápido (por segundo) que se pierde esa intensidad cuando dejas de aletear.")]
+    [SerializeField] private float steepnessDecay = 0.8f;
 
     [Header("Giro")]
     [Tooltip("Grados por segundo a giro máximo.")]
     [SerializeField] private float turnRate = 90f;
 
     [Header("Aletazo")]
-    [Tooltip("Duración (s) de un aletazo completo. La animación se adapta a este tiempo. " +
-             "Manteniendo Espacio se encadena uno tras otro. Más alto = aleteo más lento y pausado.")]
+    [Tooltip("Duración (s) de un aletazo completo. La animación se adapta a este tiempo. Más alto = aleteo más lento y pausado.")]
     [SerializeField] private float flapDuration = 1.1f;
-    [Tooltip("Velocidad vertical (m/s) que añade cada aletazo en total.")]
+    [Tooltip("Si pulsas a mitad de un aletazo, el actual se termina así de rápido (x veces) y luego empieza el siguiente.")]
+    [SerializeField] private float flapHurryMultiplier = 2.5f;
+    [Tooltip("Pulsaciones que se pueden guardar mientras se termina el aletazo actual.")]
+    [SerializeField] private int maxQueuedFlaps = 2;
+    [Tooltip("Multiplica la subida de los aletazos (impulso, subida máxima y ángulo).")]
+    [SerializeField] private float climbMultiplier = 10f;
+    [Tooltip("Velocidad vertical (m/s) que añade cada aletazo (antes de restar la gravedad), x Climb Multiplier.")]
     [SerializeField] private float flapImpulse = 2.5f;
-    [Tooltip("Parte del aletazo (0..1) durante la que empuja hacia arriba (el golpe de ala hacia abajo).")]
+    [Tooltip("Parte del aletazo (0..1) durante la que empuja (el golpe de ala hacia abajo).")]
     [Range(0.1f, 1f)] [SerializeField] private float flapPushFraction = 0.6f;
-    [Tooltip("Velocidad extra hacia delante que da cada aletazo.")]
-    [SerializeField] private float flapSpeedBoost = 0.5f;
-    [Tooltip("Velocidad máxima de subida (m/s).")]
+    [Tooltip("Tiempo máximo (s) en el que se aplica todo el empuje de un aletazo. Más bajo = coge la velocidad de subida casi al instante.")]
+    [SerializeField] private float maxFlapPushTime = 0.15f;
+    [Tooltip("Velocidad máxima de subida (m/s), x Climb Multiplier.")]
     [SerializeField] private float maxClimbRate = 4.5f;
-    [Tooltip("Lo rápido que se apaga el impulso hacia arriba al dejar de aletear (más alto = deja de subir antes).")]
-    [SerializeField] private float climbDamping = 0.8f;
+    [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más alto = se para antes (menos inercia).")]
+    [SerializeField] private float climbBrake = 8f;
+
+    [Header("Depuración (solo lectura)")]
+    [SerializeField] private float debugSpeed;
+    [SerializeField] private float debugAcceleration;
+    [SerializeField] private float debugClimbVelocity;
 
     private Rigidbody rb;
     private float yaw;
-    private float lastFlapTime = -999f;
+    private bool isFlapping;
+    private float flapProgress;   // 0..1 dentro del aletazo actual
+    private int queuedFlaps;
     private float flapPushTimeLeft;
     private float pushDuration = 1f;
     private float pushStrength = 1f;
     private bool isTouchingSomething;
+    private float climbPitch; // grados de morro hacia arriba por estar subiendo (>= 0)
+    private float climbSteepness; // 0..1, crece con cada aletazo seguido
 
     // --- Estado público (lo usan BirdVisuals, la cámara, la UI...) ---
     public float Speed { get; private set; }
+    /// <summary>Aceleración de avance en el último paso (m/s²). Positiva = ganando velocidad.</summary>
+    public float Acceleration { get; private set; }
+    /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
     public float Pitch { get; private set; }
+    /// <summary>Ángulo real del cuerpo: Pitch menos lo que levanta el morro al subir.</summary>
+    public float BodyPitch => Pitch - climbPitch;
+    /// <summary>0..1: cuánto se ha "empinado" la subida por aletear seguido.</summary>
+    public float ClimbSteepness => climbSteepness;
     /// <summary>Velocidad vertical extra por los aletazos (m/s, positiva = subiendo).</summary>
     public float ClimbVelocity { get; private set; }
     public BirdInput CurrentInput { get; private set; }
-    public float NormalizedSpeed => Mathf.InverseLerp(minSpeed, maxSpeed, Speed);
+    public float NormalizedSpeed => Mathf.InverseLerp(minFlightSpeed, maxFlightSpeed, Speed);
     /// <summary>Duración de un aletazo (s). BirdVisuals la usa para ajustar la animación.</summary>
     public float FlapDuration => flapDuration;
+    /// <summary>¿Hay un aletazo del jugador en curso?</summary>
+    public bool IsFlapping => isFlapping;
+    /// <summary>Progreso (0..1) del aletazo actual.</summary>
+    public float FlapProgress => flapProgress;
+    /// <summary>Multiplicador de velocidad del aletazo actual: 1 = normal; rápido si hay otro esperando o se mantiene Espacio
+    /// (mantener = como pulsar lo más rápido posible).</summary>
+    public float FlapRateMultiplier => (queuedFlaps > 0 || CurrentInput.FlapHeld) ? flapHurryMultiplier : 1f;
 
     /// <summary>Se lanza cada vez que el pájaro da un aletazo (para animación, sonido...).</summary>
-    public event Action Flapped;
+    /// <param>chained: true si empieza justo al acabar el anterior (las alas ya están arriba).</param>
+    public event Action<bool> Flapped;
 
     /// <summary>Permite cambiar la fuente de control en tiempo de ejecución (p. ej. teclado -> cámara).</summary>
     public void SetInputSource(BirdInputSource source) => inputSource = source;
 
     /// <summary>
-    /// Empuje hacia arriba de un aleteo.
+    /// Empuje de un aleteo (hacia arriba y hacia delante).
     /// strength: 1 = aletazo normal, 0.4 = un 40% (p. ej. los aleteos sueltos al planear).
     /// cycleDuration: lo que dura ese aleteo; empuja durante la parte flapPushFraction.
     /// </summary>
@@ -90,7 +165,7 @@ public class BirdController : MonoBehaviour
     {
         if (CurrentInput.Dive >= 0.5f) return; // en picado no se aletea
         pushStrength = Mathf.Max(0f, strength);
-        pushDuration = Mathf.Max(0.05f, cycleDuration * flapPushFraction);
+        pushDuration = Mathf.Clamp(cycleDuration * flapPushFraction, 0.02f, Mathf.Max(0.02f, maxFlapPushTime));
         flapPushTimeLeft = pushDuration;
     }
 
@@ -112,12 +187,13 @@ public class BirdController : MonoBehaviour
 
         yaw = transform.eulerAngles.y;
         Pitch = 0f;
-        Speed = flySpeed;
+        Speed = startFlightSpeed;
     }
 
     private void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
+        float g = Physics.gravity.magnitude;
         BirdInput input = inputSource != null ? inputSource.ReadInput() : BirdInput.None;
         input.Forward = Mathf.Clamp01(input.Forward);
         input.Dive = Mathf.Clamp01(input.Dive);
@@ -136,41 +212,120 @@ public class BirdController : MonoBehaviour
         // 2) Giro.
         yaw += input.Turn * turnRate * dt;
 
-        // 3) Aletazo: impulso hacia arriba (no en picado: con las alas plegadas no se aletea).
-        //    Un aletazo nuevo solo empieza cuando ha terminado el anterior (mantener = encadenar).
-        if (input.Flap && input.Dive < 0.5f && Time.time - lastFlapTime >= flapDuration)
-        {
-            lastFlapTime = Time.time;
-            AddLift(1f, flapDuration);
-            Flapped?.Invoke();
-        }
+        // 3) Aletazo: UNO por pulsación (no en picado: con las alas plegadas no se aletea).
+        //    Si pulsas a mitad de uno, el actual se termina más rápido y después empieza el siguiente.
+        UpdateFlapState(input, dt);
 
-        // El empuje se reparte durante el golpe de ala hacia abajo, no de golpe.
+        // 4) Fuerzas de avance (todo en m/s²).
+        float flapForwardThrust = 0f;
+        float liftAcceleration = 0f;
         if (flapPushTimeLeft > 0f)
         {
-            float push = Mathf.Min(dt, flapPushTimeLeft) / pushDuration;
+            float pushFraction = Mathf.Min(dt, flapPushTimeLeft) / dt; // por si el empuje acaba a mitad del paso
             flapPushTimeLeft -= dt;
-            ClimbVelocity = Mathf.Min(Mathf.Max(ClimbVelocity, 0f) + flapImpulse * pushStrength * push, maxClimbRate);
-            Speed += flapSpeedBoost * pushStrength * push;
+            flapForwardThrust = flapForwardImpulse * pushStrength / pushDuration * pushFraction;
+            liftAcceleration = flapImpulse * climbMultiplier * pushStrength / pushDuration * pushFraction;
+        }
+
+        // Alas abiertas aleteando dan empuje de crucero; planeando o en picado no.
+        float flappingPosture = (1f - input.Forward) * (1f - input.Dive);
+        float thrust = idleFlapThrust * flappingPosture + flapForwardThrust;
+
+        // Gravedad según hacia dónde apunta el cuerpo: abajo acelera, arriba frena.
+        float sinPitch = Mathf.Sin(BodyPitch * Mathf.Deg2Rad);
+        float gravity = g * sinPitch * (sinPitch > 0f ? downhillGravityScale : uphillGravityScale);
+
+        // Rozamiento del aire según la postura: aleteando -> planeando -> picado.
+        float dragCoefficient = Mathf.Lerp(dragFlapping, dragGliding, input.Forward);
+        dragCoefficient = Mathf.Lerp(dragCoefficient, dragDiving, input.Dive);
+        float drag = dragCoefficient * Speed * Speed;
+
+        Acceleration = thrust + gravity - drag;
+        Speed = Mathf.Clamp(Speed + Acceleration * dt, minFlightSpeed, maxFlightSpeed);
+
+        // 5) Subida: el empuje vertical del aletazo lucha contra la gravedad. Sin empuje, deja de subir enseguida.
+        if (liftAcceleration > 0f)
+        {
+            float netLift = liftAcceleration - g * liftGravityScale;
+            ClimbVelocity = Mathf.Clamp(ClimbVelocity + netLift * dt, 0f, maxClimbRate * climbMultiplier);
         }
         else
         {
-            ClimbVelocity *= Mathf.Exp(-climbDamping * dt); // el impulso se va apagando
+            ClimbVelocity *= Mathf.Exp(-climbBrake * dt);
         }
         if (input.Dive > 0f) ClimbVelocity *= 1f - input.Dive;
 
-        // 4) Velocidad: la gravedad acelera al apuntar hacia abajo; luego tiende a su velocidad objetivo.
-        Speed += Physics.gravity.magnitude * gravityMultiplier * Mathf.Sin(Pitch * Mathf.Deg2Rad) * dt;
-        float targetSpeed = Mathf.Lerp(flySpeed, glideSpeed, input.Forward);
-        Speed = Mathf.MoveTowards(Speed, targetSpeed, speedChangeRate * dt);
-        Speed = Mathf.Clamp(Speed, minSpeed, maxSpeed);
+        // 6) Morro hacia arriba mientras sube. Cuanto más seguido aleteas, más empinado (hasta maxSteepClimbAngle).
+        if (!isFlapping && !input.FlapHeld)
+            climbSteepness = Mathf.MoveTowards(climbSteepness, 0f, steepnessDecay * dt);
+        if (input.Dive >= 0.5f) climbSteepness = 0f;
 
-        // 5) Aplicar al Rigidbody.
-        Quaternion rotation = Quaternion.Euler(Pitch, yaw, 0f);
-        rb.MoveRotation(rotation);
-        rb.linearVelocity = rotation * Vector3.forward * Speed + Vector3.up * ClimbVelocity;
+        float climbAmount = Mathf.Clamp01(ClimbVelocity / Mathf.Max(0.01f, climbRateForFullPitch * climbMultiplier));
+        float normalClimbAngle = climbPitchAngle * climbAmount;
+        float steepClimbAngle = maxSteepClimbAngle * climbSteepness;
+        float targetClimbPitch = Mathf.Min(Mathf.Max(normalClimbAngle, steepClimbAngle), maxSteepClimbAngle);
+        climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchResponse * dt);
 
+        // 7) Pérdida de sustentación: si va lento, cae (aletear lo compensa).
+        float stall = Mathf.InverseLerp(stallSpeedThreshold, minFlightSpeed, Speed);
+        float sink = stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.3f : 1f);
+
+        // 8) Aplicar al Rigidbody: el cuerpo apunta con BodyPitch; la trayectoria = avance + subida - caída.
+        // Con la subida empinada, la velocidad de avance también apunta hacia arriba (sube de verdad, no solo mira).
+        Quaternion pathRotation = Quaternion.Euler(Pitch - climbPitch * climbSteepness, yaw, 0f);
+        rb.MoveRotation(Quaternion.Euler(BodyPitch, yaw, 0f));
+        rb.linearVelocity = pathRotation * Vector3.forward * Speed + Vector3.up * (ClimbVelocity - sink);
+
+        debugSpeed = Speed;
+        debugAcceleration = Acceleration;
+        debugClimbVelocity = ClimbVelocity;
         isTouchingSomething = false;
+    }
+
+    private void UpdateFlapState(BirdInput input, float dt)
+    {
+        if (input.Dive >= 0.5f)
+        {
+            queuedFlaps = 0;
+            isFlapping = false;
+            return;
+        }
+
+        if (input.Flap)
+        {
+            if (!isFlapping) StartFlap(chained: false);
+            else queuedFlaps = Mathf.Min(queuedFlaps + 1, Mathf.Max(1, maxQueuedFlaps));
+        }
+        else if (input.FlapHeld && !isFlapping)
+        {
+            StartFlap(chained: false); // mantenido: si por lo que sea no está aleteando, empieza
+        }
+
+        if (!isFlapping) return;
+
+        flapProgress += dt / Mathf.Max(0.05f, flapDuration) * FlapRateMultiplier;
+        if (flapProgress >= 1f)
+        {
+            isFlapping = false;
+            if (queuedFlaps > 0)
+            {
+                queuedFlaps--;
+                StartFlap(chained: true);
+            }
+            else if (input.FlapHeld)
+            {
+                StartFlap(chained: true); // Espacio mantenido: siguiente aletazo sin pausa
+            }
+        }
+    }
+
+    private void StartFlap(bool chained)
+    {
+        isFlapping = true;
+        flapProgress = 0f;
+        climbSteepness = Mathf.Clamp01(climbSteepness + steepnessPerFlap);
+        AddLift(1f, flapDuration);
+        Flapped?.Invoke(chained);
     }
 
     private void OnCollisionStay(Collision collision) => isTouchingSomething = true;

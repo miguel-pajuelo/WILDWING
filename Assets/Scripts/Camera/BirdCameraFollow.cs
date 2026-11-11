@@ -2,32 +2,55 @@ using UnityEngine;
 
 /// <summary>
 /// Cámara en tercera persona que sigue al pájaro desde detrás y algo por encima.
-/// Solo sigue el giro horizontal (yaw), no el cabeceo, para no marear.
-/// Abre el campo de visión con la velocidad para dar sensación de rapidez en el picado.
+///  - La distancia detrás del pájaro es siempre la misma: frenazos o choques no cambian la perspectiva.
+///  - Se suaviza el giro horizontal (la cámara rodea al pájaro con un poco de retraso al girar).
+///  - Según el morro del pájaro cambia la altura: al SUBIR baja por debajo del pájaro y mira hacia arriba
+///    (para ver montañas que tienes delante); en PICADO sube para que se sienta la caída.
 ///
-/// Va en la "Main Camera". Arrastra el objeto "Player" al campo Target.
+/// Va en la "Main Camera". Arrastra el objeto "Player" al campo Target (si no, lo busca solo).
 /// </summary>
 public class BirdCameraFollow : MonoBehaviour
 {
     [SerializeField] private Transform target;
 
-    [Header("Posición")]
+    [Header("Posición respecto al pájaro")]
     [Tooltip("Distancia detrás del pájaro (metros).")]
-    [SerializeField] private float distance = 7f;
+    [SerializeField] private float distanceBehind = 9f;
     [Tooltip("Altura por encima del pájaro (metros).")]
-    [SerializeField] private float height = 3.5f;
-    [Tooltip("Punto al que mira, relativo al pájaro. Con Y > 0 la cámara mira por encima del pájaro y este queda en la parte baja de la pantalla (estilo tercera persona).")]
+    [SerializeField] private float heightAboveBird = 3.75f;
+    [Tooltip("Punto al que mira, relativo al pájaro. Con Y > 0 el pájaro queda en la parte baja de la pantalla.")]
     [SerializeField] private Vector3 lookOffset = new Vector3(0f, 1f, 0f);
-    [SerializeField] private float positionSmoothing = 6f;
-    [SerializeField] private float rotationSmoothing = 10f;
+    [Tooltip("Lo rápido que la cámara se recoloca detrás del pájaro al girar (más alto = menos retraso).")]
+    [SerializeField] private float yawSmoothing = 5f;
+
+    [Header("Cámara según subida / picado")]
+    [Tooltip("Altura de la cámara respecto al pájaro al SUBIR a tope (negativo = por debajo, para ver hacia arriba).")]
+    [SerializeField] private float climbingCameraHeight = -1.5f;
+    [Tooltip("Cuánto más arriba (metros) mira la cámara al subir a tope. Moderado, para que el pájaro no se salga por abajo.")]
+    [SerializeField] private float climbLookAbove = 1.5f;
+    [Tooltip("Ángulo de morro hacia arriba (grados) con el que la cámara llega a su cambio máximo. " +
+             "≈55° corresponde más o menos al 3.er aletazo seguido; a partir de ahí la cámara ya no cambia más.")]
+    [SerializeField] private float climbAngleForMaxCameraShift = 55f;
+    [Tooltip("Altura de la cámara respecto al pájaro en PICADO a tope (más alto = se siente más la caída).")]
+    [SerializeField] private float divingCameraHeight = 8f;
+    [Tooltip("Ángulo de morro hacia abajo (grados) con el que el efecto de picado es completo.")]
+    [SerializeField] private float diveAngleForFullEffect = 40f;
+    [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar. Más alto = más suave.")]
+    [SerializeField] private float pitchEffectSmoothTime = 0.9f;
 
     [Header("Campo de visión")]
-    [SerializeField] private float baseFov = 60f;
-    [SerializeField] private float maxSpeedFov = 80f;
+    [SerializeField] private float fieldOfView = 65f;
+    [Tooltip("Si se activa, el campo de visión se abre con la velocidad (sensación de rapidez). Cambia la perspectiva.")]
+    [SerializeField] private bool widenFovWithSpeed = false;
+    [SerializeField] private float maxSpeedFov = 75f;
     [SerializeField] private float fovSmoothing = 3f;
 
     private Camera cam;
     private BirdController bird;
+    private float currentYaw;
+    private float currentHeight;
+    private float currentLookUp;
+    private float heightVelocity, lookUpVelocity;
 
     private void Awake()
     {
@@ -44,39 +67,69 @@ public class BirdCameraFollow : MonoBehaviour
         if (target == null) Debug.LogWarning("BirdCameraFollow: falta asignar el Target (arrastra el Player).", this);
     }
 
-    // Al empezar, colocarse directamente detrás del pájaro (sin viajar desde donde estuviera la cámara).
+    // Al empezar, colocarse directamente detrás del pájaro.
     private void Start() => SnapToTarget();
 
     [ContextMenu("Snap To Target")]
     public void SnapToTarget()
     {
         if (target == null) return;
-        transform.position = DesiredPosition();
-        transform.rotation = Quaternion.LookRotation(target.position + lookOffset - transform.position);
+        currentYaw = TargetYaw();
+        currentHeight = heightAboveBird;
+        currentLookUp = 0f;
+        heightVelocity = lookUpVelocity = 0f;
+        ApplyTransform();
+        if (cam != null) cam.fieldOfView = fieldOfView;
     }
 
-    private Vector3 DesiredPosition()
+    /// <summary>Hacia dónde mira el pájaro en horizontal (no se ve afectado por el cabeceo).</summary>
+    private float TargetYaw()
     {
-        Quaternion yawOnly = Quaternion.Euler(0f, target.eulerAngles.y, 0f);
-        return target.position + yawOnly * new Vector3(0f, height, -distance);
+        Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
+        if (flatForward.sqrMagnitude < 0.0001f) return currentYaw; // mirando justo arriba/abajo
+        return Quaternion.LookRotation(flatForward).eulerAngles.y;
+    }
+
+    private void ApplyTransform()
+    {
+        Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
+        // La cámara va pegada al pájaro (sin retraso): el pájaro siempre queda en el mismo sitio de la pantalla.
+        transform.position = target.position + yawRotation * new Vector3(0f, currentHeight, -distanceBehind);
+        Vector3 lookPoint = target.position + lookOffset + Vector3.up * currentLookUp;
+        transform.rotation = Quaternion.LookRotation(lookPoint - transform.position);
     }
 
     private void LateUpdate()
     {
         if (target == null) return;
 
-        Vector3 desiredPosition = DesiredPosition();
+        // El giro horizontal se suaviza; la distancia detrás no cambia nunca.
+        float t = 1f - Mathf.Exp(-yawSmoothing * Time.deltaTime);
+        currentYaw = Mathf.LerpAngle(currentYaw, TargetYaw(), t);
 
-        float t = 1f - Mathf.Exp(-positionSmoothing * Time.deltaTime);
-        transform.position = Vector3.Lerp(transform.position, desiredPosition, t);
-
-        Quaternion desiredRotation = Quaternion.LookRotation(target.position + lookOffset - transform.position);
-        float r = 1f - Mathf.Exp(-rotationSmoothing * Time.deltaTime);
-        transform.rotation = Quaternion.Slerp(transform.rotation, desiredRotation, r);
-
-        if (cam != null && bird != null)
+        // Altura según el morro: subiendo -> cámara por debajo mirando hacia arriba; picado -> más alta.
+        float targetHeight = heightAboveBird;
+        float targetLookUp = 0f;
+        if (bird != null)
         {
-            float targetFov = Mathf.Lerp(baseFov, maxSpeedFov, bird.NormalizedSpeed);
+            float bodyPitch = bird.BodyPitch; // negativo = morro arriba, positivo = abajo
+            float climb = Mathf.Clamp01(-bodyPitch / Mathf.Max(1f, climbAngleForMaxCameraShift));
+            float dive = Mathf.Clamp01(bodyPitch / Mathf.Max(1f, diveAngleForFullEffect));
+            targetHeight = Mathf.Lerp(heightAboveBird, climbingCameraHeight, climb);
+            targetHeight = Mathf.Lerp(targetHeight, divingCameraHeight, dive);
+            targetLookUp = climbLookAbove * climb;
+        }
+        // SmoothDamp: arranca y frena suave (sin tirones), así los vaivenes de cada aletazo no se notan.
+        currentHeight = Mathf.SmoothDamp(currentHeight, targetHeight, ref heightVelocity, pitchEffectSmoothTime);
+        currentLookUp = Mathf.SmoothDamp(currentLookUp, targetLookUp, ref lookUpVelocity, pitchEffectSmoothTime);
+
+        ApplyTransform();
+
+        if (cam != null)
+        {
+            float targetFov = fieldOfView;
+            if (widenFovWithSpeed && bird != null)
+                targetFov = Mathf.Lerp(fieldOfView, maxSpeedFov, bird.NormalizedSpeed);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-fovSmoothing * Time.deltaTime));
         }
     }

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 ///   (nada)  -> vuela aleteando a velocidad lenta
 ///   W       -> planear (alas quietas, más rápido)
 ///   A / D   -> girar
-///   Espacio -> aletear y ganar altura (mantenido = aletea sin parar)
+///   Espacio -> un aleteo por pulsación; mantenido, aletea sin parar (gana altura)
 ///   Shift   -> picado
 ///
 /// Los ejes se suavizan para parecerse a lo que dará la cámara (valores continuos).
@@ -43,9 +43,9 @@ public class KeyboardBirdInput : BirdInputSource
     public override BirdInput ReadInput()
     {
         BirdInput result = current;
+        result.Flap = flapPending; // un aleteo por pulsación
         Keyboard kb = Keyboard.current;
-        bool spaceHeld = kb != null && kb.spaceKey.isPressed;
-        result.Flap = flapPending || spaceHeld; // mantener Espacio = seguir aleteando
+        result.FlapHeld = kb != null && kb.spaceKey.isPressed; // mantener = aletear sin parar
         flapPending = false;
         return result;
     }

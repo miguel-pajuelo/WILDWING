@@ -11,7 +11,7 @@ using UnityEngine;
 /// Para que no se vea rígido, además:
 ///  - El cuerpo sube y baja con cada aleteo (como los pájaros de verdad).
 ///  - Pequeñas turbulencias aleatorias (balanceo y cabeceo suaves).
-///  - Se inclina al girar y levanta el morro al subir.
+///  - Se inclina al girar (el morro al subir lo levanta BirdController).
 ///  - Los cambios de velocidad de la animación son graduales, no de golpe.
 ///
 /// Va en el objeto "Player" junto a BirdController. Solo toca el modelo hijo, nunca el Player.
@@ -34,6 +34,10 @@ public class BirdVisuals : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] private float glidePoseTime = 0.25f;
     [Tooltip("Momento del aleteo en que las alas están más pegadas al cuerpo. Se usa en picado (Shift).")]
     [Range(0f, 1f)] [SerializeField] private float divePoseTime = 0.75f;
+    [Tooltip("Momento del aleteo en que las alas están ARRIBA del todo. Cada pulsación de Espacio empieza el aletazo desde aquí, para que se vea un golpe de ala claro.")]
+    [Range(0f, 1f)] [SerializeField] private float flapStartPoseTime = 0f;
+    [Tooltip("Tiempo (s) de mezcla al saltar a esa pose al pulsar Espacio. Más alto = más suave, más bajo = más inmediato.")]
+    [SerializeField] private float flapStartBlend = 0.12f;
 
     [Header("Velocidades de la animación")]
     [Tooltip("Velocidad del aleteo volando normal (1 = velocidad original de la animación).")]
@@ -77,10 +81,20 @@ public class BirdVisuals : MonoBehaviour
     [Header("Inclinación")]
     [SerializeField] private float maxBankAngle = 40f;
     [SerializeField] private float bankSmoothing = 4f;
-    [Tooltip("Grados que levanta el morro por cada m/s de subida.")]
-    [SerializeField] private float climbTiltPerSpeed = 3f;
-    [SerializeField] private float maxClimbTilt = 20f;
-    [SerializeField] private float climbTiltSmoothing = 4f;
+
+    [Header("Alas plegadas en picado (Shift)")]
+    [Tooltip("Hueso raíz del ala izquierda. Si se deja vacío se busca 'Wing.Left' dentro del modelo.")]
+    [SerializeField] private Transform leftWingRoot;
+    [Tooltip("Hueso raíz del ala derecha. Si se deja vacío se busca 'Wing.Right' dentro del modelo.")]
+    [SerializeField] private Transform rightWingRoot;
+    [Tooltip("Cuánto se pliegan las alas en picado (0 = nada, 1 = pegadas del todo al cuerpo).")]
+    [Range(0f, 1f)] [SerializeField] private float diveFoldAmount = 1f;
+    [Tooltip("Ángulo de las alas plegadas hacia fuera respecto a la cola (grados). 0 = totalmente pegadas.")]
+    [Range(0f, 45f)] [SerializeField] private float foldedOutwardAngle = 8f;
+    [Tooltip("Ángulo de las alas plegadas hacia arriba (+) o abajo (-) respecto al cuerpo (grados).")]
+    [Range(-45f, 45f)] [SerializeField] private float foldedVerticalAngle = 5f;
+    [Tooltip("Lo rápido que se pliegan/despliegan las alas (más alto = más rápido).")]
+    [SerializeField] private float foldSmoothing = 5f;
 
     [Header("Depuración (solo lectura)")]
     [Tooltip("Momento actual del ciclo de aleteo (0..1). Úsalo para encontrar las poses.")]
@@ -90,8 +104,8 @@ public class BirdVisuals : MonoBehaviour
     private Quaternion modelBaseRotation;
     private Vector3 modelBasePosition;
     private float currentBank;
-    private float currentClimbTilt;
     private float bobWeight;
+    private float foldWeight;
     private float noiseSeed;
 
     private float clipLength = 1f;
@@ -101,6 +115,7 @@ public class BirdVisuals : MonoBehaviour
     private int burstCyclesLeft;      // aleteos de la racha de planeo que aún tienen que empujar
     private float burstCycleTimer;
     private float burstCycleDuration;
+    private int flyStateHash;
     private float heldPose = -1f;   // < 0 = no está sujeto a ninguna pose
     private float flexTime;
     private float flexWeight;
@@ -124,17 +139,38 @@ public class BirdVisuals : MonoBehaviour
             clipLength = animator.runtimeAnimatorController.animationClips[0].length;
 
         noiseSeed = Random.value * 100f;
+
+        if (model != null)
+        {
+            if (leftWingRoot == null) leftWingRoot = FindDeep(model, "Wing.Left");
+            if (rightWingRoot == null) rightWingRoot = FindDeep(model, "Wing.Right");
+            if (leftWingRoot == null || rightWingRoot == null)
+                Debug.LogWarning("BirdVisuals: no encuentro los huesos de las alas; asígnalos a mano para plegarlas en picado.", this);
+        }
     }
 
     private void OnEnable() { if (controller != null) controller.Flapped += OnFlapped; }
     private void OnDisable() { if (controller != null) controller.Flapped -= OnFlapped; }
 
     // Un aletazo dura exactamente FlapDuration, así encaja con el empuje y se encadena sin saltos.
-    private void OnFlapped()
+    private void OnFlapped(bool chained)
     {
-        burstCyclesLeft = 0; // un aletazo del jugador sustituye a la racha de planeo
-        StartStroke(clipLength / Mathf.Max(0.05f, controller.FlapDuration), 1);
+        burstCyclesLeft = 0;   // un aletazo del jugador sustituye a la racha de planeo
+        strokeTimeLeft = 0f;
+        LeaveManualControl();
+
+        // Primer aletazo: saltar suavemente a las alas arriba para que se vea un golpe de ala claro.
+        // Encadenado: el anterior ya ha terminado con las alas arriba, así que sigue sin cortes.
+        if (!chained && animator != null && flyStateHash != 0)
+        {
+            animator.speed = PlayerFlapAnimSpeed();
+            animator.CrossFadeInFixedTime(flyStateHash, flapStartBlend, 0, flapStartPoseTime * clipLength);
+        }
     }
+
+    /// <summary>Velocidad de animación para que un ciclo dure lo mismo que el aletazo del controlador.</summary>
+    private float PlayerFlapAnimSpeed() =>
+        clipLength / Mathf.Max(0.05f, controller.FlapDuration) * controller.FlapRateMultiplier;
 
     /// <summary>Racha de aleteos al planear: animación + un empujón pequeño por cada aleteo.</summary>
     private void StartGlideBurst(int cycles)
@@ -192,10 +228,11 @@ public class BirdVisuals : MonoBehaviour
 
         // Alabeo al girar: izquierda (Turn < 0) -> ala izquierda abajo.
         currentBank = Mathf.Lerp(currentBank, -input.Turn * maxBankAngle, 1f - Mathf.Exp(-bankSmoothing * dt));
+        // (El morro hacia arriba al subir ya lo hace BirdController girando todo el cuerpo.)
 
-        // Morro arriba mientras sube.
-        float targetTilt = Mathf.Min(controller.ClimbVelocity * climbTiltPerSpeed, maxClimbTilt);
-        currentClimbTilt = Mathf.Lerp(currentClimbTilt, targetTilt, 1f - Mathf.Exp(-climbTiltSmoothing * dt));
+        // Plegado de alas en picado (entra y sale suavemente).
+        float targetFold = input.Dive > 0.5f ? diveFoldAmount : 0f;
+        foldWeight = Mathf.Lerp(foldWeight, targetFold, 1f - Mathf.Exp(-foldSmoothing * dt));
 
         // El cuerpo sube y baja solo cuando las alas se están moviendo de verdad.
         bool wingsMoving = heldPose < 0f && animator != null && animator.speed > 0.3f;
@@ -207,6 +244,7 @@ public class BirdVisuals : MonoBehaviour
         if (animator == null) return;
 
         AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+        flyStateHash = state.fullPathHash;
         float t = Mathf.Repeat(state.normalizedTime, 1f);
         currentAnimTime = t;
 
@@ -227,7 +265,21 @@ public class BirdVisuals : MonoBehaviour
             glideFlapTimer = 0f;
         }
 
-        if (strokeTimeLeft > 0f)
+        if (controller.IsFlapping)
+        {
+            // Aletazo del jugador: la animación va al ritmo del controlador (se acelera si hay otro esperando).
+            float speed = PlayerFlapAnimSpeed();
+            if (!animator.IsInTransition(0))
+            {
+                // Pequeña corrección para que las alas vayan exactamente por donde va el aletazo.
+                float expected = Mathf.Repeat(flapStartPoseTime + controller.FlapProgress, 1f);
+                float phaseError = Mathf.Repeat(expected - t + 0.5f, 1f) - 0.5f;
+                speed += phaseError * clipLength * 2f;
+            }
+            animator.speed = Mathf.Max(0f, speed);
+            currentAnimSpeedBeforeManual = animator.speed;
+        }
+        else if (strokeTimeLeft > 0f)
         {
             strokeTimeLeft -= dt;
             LeaveManualControl();
@@ -325,6 +377,52 @@ public class BirdVisuals : MonoBehaviour
         float bob = Mathf.Sin((currentAnimTime + flapBobPhase) * 2f * Mathf.PI) * flapBobHeight * bobWeight;
 
         model.localPosition = modelBasePosition + Vector3.up * bob;
-        model.localRotation = Quaternion.Euler(-currentClimbTilt + turbPitch, 0f, currentBank + turbRoll) * modelBaseRotation;
+        model.localRotation = Quaternion.Euler(turbPitch, 0f, currentBank + turbRoll) * modelBaseRotation;
+
+        // Después de colocar el modelo, plegar las alas encima de la animación.
+        if (foldWeight > 0.001f)
+        {
+            FoldWing(leftWingRoot, foldWeight);
+            FoldWing(rightWingRoot, foldWeight);
+        }
+    }
+
+    /// <summary>
+    /// Pega el ala al cuerpo apuntándola hacia la cola. Los huesos del modelo van a lo largo de su eje Y
+    /// (como en Blender), así que giramos el hueso raíz para que su Y apunte hacia atrás (y un poco hacia
+    /// fuera) y estiramos los huesos hijos para que el ala quede recta junto al cuerpo.
+    /// weight mezcla entre la animación (0) y el ala plegada (1).
+    /// </summary>
+    private void FoldWing(Transform wingRoot, float weight)
+    {
+        if (wingRoot == null) return;
+
+        Transform body = transform; // el Player: su forward es hacia donde mira el pájaro
+        float side = Mathf.Sign(Vector3.Dot(wingRoot.position - body.position, body.right));
+        if (side == 0f) side = 1f;
+
+        Vector3 folded = Quaternion.AngleAxis(side * -foldedOutwardAngle, body.up)
+                       * Quaternion.AngleAxis(foldedVerticalAngle, body.right)
+                       * -body.forward;
+
+        Quaternion foldedRotation = Quaternion.FromToRotation(wingRoot.up, folded) * wingRoot.rotation;
+        wingRoot.rotation = Quaternion.Slerp(wingRoot.rotation, foldedRotation, weight);
+
+        // Los huesos siguientes del ala, en línea con el primero (ala recta pegada al cuerpo).
+        for (Transform bone = FirstChild(wingRoot); bone != null; bone = FirstChild(bone))
+            bone.localRotation = Quaternion.Slerp(bone.localRotation, Quaternion.identity, weight);
+    }
+
+    private static Transform FirstChild(Transform t) => t.childCount > 0 ? t.GetChild(0) : null;
+
+    private static Transform FindDeep(Transform parent, string boneName)
+    {
+        if (parent.name == boneName) return parent;
+        foreach (Transform child in parent)
+        {
+            Transform found = FindDeep(child, boneName);
+            if (found != null) return found;
+        }
+        return null;
     }
 }

@@ -11,12 +11,18 @@ public struct BirdInput
     public float Turn;
 
     /// <summary>
-    /// true = el jugador quiere aletear. El controlador da un aletazo completo cada vez que esto
-    /// está a true y el anterior ya ha terminado, así que:
-    ///  - Teclado: true mientras se mantiene Espacio (o si se pulsó desde la última lectura) -> aletea sin parar.
-    ///  - Cámara: true durante el frame en que se detecte un movimiento de brazos -> un aletazo por movimiento.
+    /// true = ha habido UN aleteo desde la última lectura. Es un evento: cada true = un aletazo.
+    ///  - Teclado: una pulsación de Espacio.
+    ///  - Cámara: un movimiento de brazos arriba-abajo detectado.
+    /// Si llega mientras el pájaro aún está aleteando, el controlador lo guarda y lo hace después.
     /// </summary>
     public bool Flap;
+
+    /// <summary>
+    /// true mientras se mantiene la orden de aletear (Espacio apretado). Mientras esté a true el pájaro
+    /// encadena aletazos sin parar. La cámara puede dejarlo a false si solo detecta movimientos sueltos.
+    /// </summary>
+    public bool FlapHeld;
 
     /// <summary>0..1 — Picado (Shift / brazos pegados al torso).</summary>
     public float Dive;
