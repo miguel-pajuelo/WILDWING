@@ -169,3 +169,6 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Unity serializes this TerrainData asset as a binary file.
+"/Assets/New Terrain.asset" binary !eol
