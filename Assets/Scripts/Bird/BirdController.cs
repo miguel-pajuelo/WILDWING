@@ -144,8 +144,8 @@ public class BirdController : MonoBehaviour
     public float Acceleration { get; private set; }
     /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
     public float Pitch { get; private set; }
-    /// <summary>Ángulo real del cuerpo: Pitch menos lo que levanta el morro al subir o al frenar.</summary>
-    public float BodyPitch => Pitch - climbPitch - brakePitch;
+    /// <summary>Ángulo real del cuerpo: Pitch menos lo que levanta el morro al subir o al frenar (limitado para no invertirse hacia atrás).</summary>
+    public float BodyPitch => Mathf.Clamp(Pitch - climbPitch - brakePitch, -82f, 85f);
     /// <summary>Grados de morro hacia arriba aplicados por la maniobra de freno.</summary>
     public float BrakePitch => brakePitch;
     /// <summary>¿Está el pájaro ejecutando la maniobra de freno aerodinámico?</summary>
@@ -220,9 +220,13 @@ public class BirdController : MonoBehaviour
         if (input.Brake > 0.3f) input.Dive = 0f;
         CurrentInput = input;
 
-        // Si nos hemos chocado, la velocidad real es menor que la que creíamos llevar.
+        // Si nos hemos chocado, limitar velocidad pero nunca frenar a cero para permitir despegue
         if (isTouchingSomething)
-            Speed = Mathf.Min(Speed, Mathf.Max(0f, Vector3.Dot(rb.linearVelocity, transform.forward)));
+        {
+            Speed = Mathf.Max(minFlightSpeed, Mathf.Min(Speed, Mathf.Max(minFlightSpeed, Vector3.Dot(rb.linearVelocity, transform.forward))));
+            // Enderezar el morro si está apuntando hacia abajo contra el suelo
+            if (Pitch > 0f) Pitch = Mathf.MoveTowards(Pitch, 0f, 180f * dt);
+        }
 
         // 1) Ángulo del morro: recto (aleteando) -> algo abajo (planeo) -> muy abajo (picado).
         float targetPitch = Mathf.Lerp(0f, glidePitch, input.Forward);
@@ -321,12 +325,23 @@ public class BirdController : MonoBehaviour
             activeFlapPitch = climbPitchAngle * (0.75f + 0.25f * climbSteepness) * flapPitchPhase;
         }
 
-        float targetClimbPitch = Mathf.Min(Mathf.Max(Mathf.Max(normalClimbAngle, steepClimbAngle), activeFlapPitch), maxSteepClimbAngle);
+        // Si se frena (S), limitar la subida para que la suma total (freno + subida) no sobrepase 80° (evita que la cámara se invierta)
+        float maxAllowedClimb = Mathf.Max(0f, 80f - brakePitch);
+        float baseClimbTarget = Mathf.Min(Mathf.Max(Mathf.Max(normalClimbAngle, steepClimbAngle), activeFlapPitch), maxSteepClimbAngle);
+        float targetClimbPitch = Mathf.Min(baseClimbTarget, maxAllowedClimb);
         climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchResponse * dt);
 
-        // 7) Pérdida de sustentación: si va lento, cae (aletear al frenar amortigua la caída).
+        // 7) Pérdida de sustentación: si va lento, cae (en el suelo no hay caída, y al aletear se amortigua)
         float stall = Mathf.InverseLerp(stallSpeedThreshold, minFlightSpeed, Speed);
-        float sink = stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.3f : 1f) * (1f - input.Brake * 0.85f);
+        float sink = isTouchingSomething ? 0f : stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.2f : 1f) * (1f - input.Brake * 0.85f);
+
+        // Despegue desde el suelo: si el jugador aletea o hay impulso de subida en contacto con el suelo, elevarlo
+        if (isTouchingSomething && (isFlapping || liftAcceleration > 0f))
+        {
+            ClimbVelocity = Mathf.Max(ClimbVelocity, 8.5f);
+            climbPitch = Mathf.Max(climbPitch, 28f);
+            rb.position += Vector3.up * (2.5f * dt);
+        }
 
         // 8) Aplicar al Rigidbody: el cuerpo apunta con BodyPitch; la trayectoria = avance + subida - caída.
         // Con la subida empinada, la velocidad de avance también apunta hacia arriba (sube de verdad, no solo mira).
@@ -351,6 +366,14 @@ public class BirdController : MonoBehaviour
 
         if (input.Flap)
         {
+            // Impulso inmediato de despegue si estamos tocando el terreno
+            if (isTouchingSomething)
+            {
+                ClimbVelocity = Mathf.Max(ClimbVelocity, 8.5f);
+                climbPitch = Mathf.Max(climbPitch, 28f);
+                rb.position += Vector3.up * 0.15f;
+            }
+
             if (!isFlapping) StartFlap(chained: false);
             else queuedFlaps = Mathf.Min(queuedFlaps + 1, Mathf.Max(1, maxQueuedFlaps));
         }

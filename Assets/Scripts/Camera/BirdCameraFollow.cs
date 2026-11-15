@@ -38,6 +38,14 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar.")]
     [SerializeField] private float pitchEffectSmoothTime = 0.35f;
 
+    [Header("Seguimiento de Guía / Trayectoria")]
+    [Tooltip("Si se activa, la cámara orienta su rumbo y punto de mira hacia el marcador de rumbo (FlightPathMarker) en vez de al pájaro.")]
+    [SerializeField] private bool followGuide = false;
+    [Tooltip("Intensidad de mezcla con la guía (0 = 100% pájaro, 1 = 100% marcador de rumbo).")]
+    [Range(0f, 1f)] [SerializeField] private float guideLookWeight = 0.85f;
+    [Tooltip("Referencia al marcador de rumbo (si se deja vacío se busca solo).")]
+    [SerializeField] private FlightPathMarker guideMarker;
+
     [Header("Mirada libre / Head Tracking (Ratón y Giroscopio)")]
     [Tooltip("Permite girar la cabeza de forma independiente con el ratón o el giroscopio del móvil.")]
     [SerializeField] private bool enableFreeLook = true;
@@ -106,7 +114,7 @@ public class BirdCameraFollow : MonoBehaviour
         EnsureVisualHelpers();
     }
 
-    /// <summary>Garantiza que el señalador de rumbo y las partículas de aire existan en la escena automáticamente.</summary>
+    /// <summary>Garantiza que el señalador de rumbo, las partículas de aire y el HUD existan automáticamente.</summary>
     private void EnsureVisualHelpers()
     {
         if (FindAnyObjectByType<FlightPathMarker>() == null)
@@ -119,6 +127,12 @@ public class BirdCameraFollow : MonoBehaviour
         {
             GameObject airflowObj = new GameObject("AirFlowParticles");
             airflowObj.AddComponent<AirFlowParticles>();
+        }
+
+        if (FindAnyObjectByType<FlightDebugHUD>() == null)
+        {
+            GameObject hudObj = new GameObject("FlightDebugHUD");
+            hudObj.AddComponent<FlightDebugHUD>();
         }
     }
 
@@ -138,9 +152,27 @@ public class BirdCameraFollow : MonoBehaviour
 
     private float TargetYaw()
     {
-        Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
-        if (flatForward.sqrMagnitude < 0.0001f) return currentYaw;
-        return Quaternion.LookRotation(flatForward).eulerAngles.y;
+        // Usamos directamente el eje Y de rotación del pájaro (rumbo horizontal),
+        // el cual nunca se invierte sin importar cuán empinado sea el cabeceo.
+        float baseYaw = target.eulerAngles.y;
+
+        // Si se activa seguir la guía, la cámara acompaña el rumbo de la trayectoria real
+        if (followGuide)
+        {
+            if (guideMarker == null) guideMarker = FindAnyObjectByType<FlightPathMarker>();
+            if (guideMarker != null)
+            {
+                Vector3 toGuide = guideMarker.transform.position - target.position;
+                Vector3 flatGuide = Vector3.ProjectOnPlane(toGuide, Vector3.up);
+                if (flatGuide.sqrMagnitude > 0.5f)
+                {
+                    float guideYaw = Quaternion.LookRotation(flatGuide).eulerAngles.y;
+                    return Mathf.LerpAngle(baseYaw, guideYaw, guideLookWeight);
+                }
+            }
+        }
+
+        return baseYaw;
     }
 
     private void Update()
@@ -205,8 +237,18 @@ public class BirdCameraFollow : MonoBehaviour
         transform.position = target.position + yawRotation * new Vector3(0f, currentHeight, -distanceBehind);
 
         // Rotación base hacia el punto de mira (con Roll = 0 siempre para evitar mareos en VR)
-        Vector3 lookPoint = target.position + lookOffset + Vector3.up * currentLookUp;
-        Quaternion baseLookRotation = Quaternion.LookRotation(lookPoint - transform.position, Vector3.up);
+        Vector3 birdLookPoint = target.position + lookOffset + Vector3.up * currentLookUp;
+        Vector3 finalLookPoint = birdLookPoint;
+
+        // Si sigue la guía, el punto de mira enfoca hacia el marcador de rumbo en vez del morro
+        if (followGuide)
+        {
+            if (guideMarker == null) guideMarker = FindAnyObjectByType<FlightPathMarker>();
+            if (guideMarker != null)
+                finalLookPoint = Vector3.Lerp(birdLookPoint, guideMarker.transform.position, guideLookWeight);
+        }
+
+        Quaternion baseLookRotation = Quaternion.LookRotation(finalLookPoint - transform.position, Vector3.up);
 
         // Aplicar la mirada libre de la cabeza sobre la orientación base
         Quaternion headLook = Quaternion.Euler(lookPitch, lookYaw, 0f);
