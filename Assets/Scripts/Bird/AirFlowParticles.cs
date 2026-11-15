@@ -96,7 +96,6 @@ public class AirFlowParticles : MonoBehaviour
 
         // Renderizado Stretched Billboard alineado con la velocidad
         psRenderer.renderMode = ParticleSystemRenderMode.Stretch;
-        psRenderer.cameraScale = 0f;
         psRenderer.velocityScale = 0.14f;
         psRenderer.lengthScale = minLengthScale;
 
