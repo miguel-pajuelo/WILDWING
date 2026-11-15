@@ -1,13 +1,14 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
-/// Cámara en tercera persona que sigue al pájaro desde detrás y algo por encima.
-///  - La distancia detrás del pájaro es siempre la misma: frenazos o choques no cambian la perspectiva.
-///  - Se suaviza el giro horizontal (la cámara rodea al pájaro con un poco de retraso al girar).
-///  - Según el morro del pájaro cambia la altura: al SUBIR baja por debajo del pájaro y mira hacia arriba
-///    (para ver montañas que tienes delante); en PICADO sube para que se sienta la caída.
-///
-/// Va en la "Main Camera". Arrastra el objeto "Player" al campo Target (si no, lo busca solo).
+/// Cámara de seguimiento en tercera persona desacoplada para simulación de vuelo y VR.
+///  - Desacople total: la cámara sigue la posición y el rumbo horizontal del pájaro, pero NO hereda su alabeo (roll),
+///    evitando mareos en VR.
+///  - Control de mirada libre (Head Tracking): conectada al ratón en PC (clic derecho para mirar libremente)
+///    y al giroscopio del móvil para cascos VR (Cardboard).
+///  - Auto-recentrado suave hacia el frente tras soltar la vista.
+///  - FOV dinámico: el campo de visión se abre de forma inmersiva con la velocidad.
 /// </summary>
 public class BirdCameraFollow : MonoBehaviour
 {
@@ -26,24 +27,44 @@ public class BirdCameraFollow : MonoBehaviour
     [Header("Cámara según subida / picado")]
     [Tooltip("Altura de la cámara respecto al pájaro al SUBIR a tope (negativo = por debajo, para ver hacia arriba).")]
     [SerializeField] private float climbingCameraHeight = -1.5f;
-    [Tooltip("Cuánto más arriba (metros) mira la cámara al subir a tope. Moderado, para que el pájaro no se salga por abajo.")]
+    [Tooltip("Cuánto más arriba (metros) mira la cámara al subir a tope.")]
     [SerializeField] private float climbLookAbove = 1.5f;
-    [Tooltip("Ángulo de morro hacia arriba (grados) con el que la cámara llega a su cambio máximo. " +
-             "≈55° corresponde más o menos al 3.er aletazo seguido; a partir de ahí la cámara ya no cambia más.")]
+    [Tooltip("Ángulo de morro hacia arriba (grados) con el que la cámara llega a su cambio máximo.")]
     [SerializeField] private float climbAngleForMaxCameraShift = 55f;
-    [Tooltip("Altura de la cámara respecto al pájaro en PICADO a tope (más alto = se siente más la caída).")]
+    [Tooltip("Altura de la cámara respecto al pájaro en PICADO a tope.")]
     [SerializeField] private float divingCameraHeight = 8f;
     [Tooltip("Ángulo de morro hacia abajo (grados) con el que el efecto de picado es completo.")]
     [SerializeField] private float diveAngleForFullEffect = 40f;
-    [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar. Más bajo = más reactivo a los aletazos.")]
+    [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar.")]
     [SerializeField] private float pitchEffectSmoothTime = 0.35f;
 
-    [Header("Campo de visión")]
+    [Header("Mirada libre / Head Tracking (Ratón y Giroscopio)")]
+    [Tooltip("Permite girar la cabeza de forma independiente con el ratón o el giroscopio del móvil.")]
+    [SerializeField] private bool enableFreeLook = true;
+    [Tooltip("Sensibilidad de mirada con el ratón.")]
+    [SerializeField] private float mouseSensitivity = 2f;
+    [Tooltip("Si es true, se mantiene el clic derecho para mirar alrededor con el ratón. Si es false, el ratón mira siempre libre.")]
+    [SerializeField] private bool requireRightClickToLook = true;
+    [Tooltip("Límite vertical de la cabeza (grados arriba / abajo).")]
+    [SerializeField] private Vector2 pitchLookLimits = new Vector2(-75f, 75f);
+    [Tooltip("Límite horizontal de la cabeza respecto al pájaro (grados izquierda / derecha).")]
+    [SerializeField] private Vector2 yawLookLimits = new Vector2(-140f, 140f);
+    [Tooltip("Recentrar suavemente la mirada hacia delante si no se mueve la vista.")]
+    [SerializeField] private bool autoRecenter = true;
+    [Tooltip("Segundos de inactividad antes de iniciar el recentrado suave.")]
+    [SerializeField] private float recenterDelay = 1.2f;
+    [Tooltip("Velocidad de recentrado.")]
+    [SerializeField] private float recenterSpeed = 3f;
+
+    [Header("Campo de visión dinámico (FOV)")]
+    [Tooltip("Si se activa, el campo de visión se abre con la velocidad (sensación de rapidez y efecto túnel).")]
+    [SerializeField] private bool widenFovWithSpeed = true;
+    [Tooltip("FOV base a velocidad mínima.")]
     [SerializeField] private float fieldOfView = 65f;
-    [Tooltip("Si se activa, el campo de visión se abre con la velocidad (sensación de rapidez). Cambia la perspectiva.")]
-    [SerializeField] private bool widenFovWithSpeed = false;
-    [SerializeField] private float maxSpeedFov = 75f;
-    [SerializeField] private float fovSmoothing = 3f;
+    [Tooltip("FOV máximo alcanzado en picados a máxima velocidad.")]
+    [SerializeField] private float maxSpeedFov = 88f;
+    [Tooltip("Suavizado de la transición del FOV.")]
+    [SerializeField] private float fovSmoothing = 4f;
 
     private Camera cam;
     private BirdController bird;
@@ -52,11 +73,16 @@ public class BirdCameraFollow : MonoBehaviour
     private float currentLookUp;
     private float heightVelocity, lookUpVelocity;
 
+    // Mirada libre
+    private float lookYaw;
+    private float lookPitch;
+    private float timeSinceLastLookInput;
+    private bool hasGyro;
+
     private void Awake()
     {
         cam = GetComponent<Camera>();
 
-        // Si no se ha asignado Target, buscar el pájaro en la escena automáticamente.
         if (target == null)
         {
             BirdController found = FindAnyObjectByType<BirdController>();
@@ -65,10 +91,36 @@ public class BirdCameraFollow : MonoBehaviour
 
         if (target != null) bird = target.GetComponent<BirdController>();
         if (target == null) Debug.LogWarning("BirdCameraFollow: falta asignar el Target (arrastra el Player).", this);
+
+        // Habilitar giroscopio del móvil si está disponible (Cardboard / smartphone)
+        if (SystemInfo.supportsGyroscope)
+        {
+            Input.gyro.enabled = true;
+            hasGyro = true;
+        }
     }
 
-    // Al empezar, colocarse directamente detrás del pájaro.
-    private void Start() => SnapToTarget();
+    private void Start()
+    {
+        SnapToTarget();
+        EnsureVisualHelpers();
+    }
+
+    /// <summary>Garantiza que el señalador de rumbo y las partículas de aire existan en la escena automáticamente.</summary>
+    private void EnsureVisualHelpers()
+    {
+        if (FindAnyObjectByType<FlightPathMarker>() == null)
+        {
+            GameObject markerObj = new GameObject("FlightPathMarker");
+            markerObj.AddComponent<FlightPathMarker>();
+        }
+
+        if (FindAnyObjectByType<AirFlowParticles>() == null)
+        {
+            GameObject airflowObj = new GameObject("AirFlowParticles");
+            airflowObj.AddComponent<AirFlowParticles>();
+        }
+    }
 
     [ContextMenu("Snap To Target")]
     public void SnapToTarget()
@@ -78,64 +130,126 @@ public class BirdCameraFollow : MonoBehaviour
         currentHeight = heightAboveBird;
         currentLookUp = 0f;
         heightVelocity = lookUpVelocity = 0f;
+        lookYaw = 0f;
+        lookPitch = 0f;
         ApplyTransform();
         if (cam != null) cam.fieldOfView = fieldOfView;
     }
 
-    /// <summary>Hacia dónde mira el pájaro en horizontal (no se ve afectado por el cabeceo).</summary>
     private float TargetYaw()
     {
         Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
-        if (flatForward.sqrMagnitude < 0.0001f) return currentYaw; // mirando justo arriba/abajo
+        if (flatForward.sqrMagnitude < 0.0001f) return currentYaw;
         return Quaternion.LookRotation(flatForward).eulerAngles.y;
+    }
+
+    private void Update()
+    {
+        if (!enableFreeLook) return;
+
+        bool hasLookInput = false;
+
+        // 1) Giroscopio móvil (Cardboard)
+        if (hasGyro && Input.gyro.enabled)
+        {
+            // Lectura de rotación angular del giroscopio
+            Vector3 gyroDelta = Input.gyro.rotationRateUnbiased;
+            if (gyroDelta.sqrMagnitude > 0.02f)
+            {
+                lookPitch -= gyroDelta.x * Time.deltaTime * Mathf.Rad2Deg;
+                lookYaw -= gyroDelta.y * Time.deltaTime * Mathf.Rad2Deg;
+                hasLookInput = true;
+            }
+        }
+
+        // 2) Ratón en PC (clic derecho mantenido o libre)
+        Mouse mouse = Mouse.current;
+        bool isLookingWithMouse = !requireRightClickToLook || (mouse != null && mouse.rightButton.isPressed);
+
+        if (isLookingWithMouse && mouse != null)
+        {
+            Vector2 delta = mouse.delta.ReadValue();
+            if (delta.sqrMagnitude > 0.01f)
+            {
+                lookYaw += delta.x * mouseSensitivity * 0.1f;
+                lookPitch -= delta.y * mouseSensitivity * 0.1f;
+                hasLookInput = true;
+            }
+        }
+
+        // Clamping de límites de cabeza
+        lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
+        lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
+
+        // 3) Auto-recentrado suave si no hay interacción
+        if (hasLookInput)
+        {
+            timeSinceLastLookInput = 0f;
+        }
+        else
+        {
+            timeSinceLastLookInput += Time.deltaTime;
+            if (autoRecenter && timeSinceLastLookInput > recenterDelay && (!hasGyro || !Input.gyro.enabled))
+            {
+                lookYaw = Mathf.MoveTowards(lookYaw, 0f, recenterSpeed * 20f * Time.deltaTime);
+                lookPitch = Mathf.MoveTowards(lookPitch, 0f, recenterSpeed * 20f * Time.deltaTime);
+            }
+        }
     }
 
     private void ApplyTransform()
     {
         Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
-        // La cámara va pegada al pájaro (sin retraso): el pájaro siempre queda en el mismo sitio de la pantalla.
+
+        // Posición de la cámara en el mundo detrás del pájaro
         transform.position = target.position + yawRotation * new Vector3(0f, currentHeight, -distanceBehind);
+
+        // Rotación base hacia el punto de mira (con Roll = 0 siempre para evitar mareos en VR)
         Vector3 lookPoint = target.position + lookOffset + Vector3.up * currentLookUp;
-        transform.rotation = Quaternion.LookRotation(lookPoint - transform.position);
+        Quaternion baseLookRotation = Quaternion.LookRotation(lookPoint - transform.position, Vector3.up);
+
+        // Aplicar la mirada libre de la cabeza sobre la orientación base
+        Quaternion headLook = Quaternion.Euler(lookPitch, lookYaw, 0f);
+        transform.rotation = baseLookRotation * headLook;
     }
 
     private void LateUpdate()
     {
         if (target == null) return;
 
-        // El giro horizontal se suaviza; la distancia detrás no cambia nunca.
+        // Suavizado del rumbo horizontal (la cámara acompaña suavemente los virajes)
         float t = 1f - Mathf.Exp(-yawSmoothing * Time.deltaTime);
         currentYaw = Mathf.LerpAngle(currentYaw, TargetYaw(), t);
 
-        // Altura según el morro: subiendo -> cámara por debajo mirando hacia arriba; picado -> más alta.
+        // Altura y cabeceo según subida / picado / freno
         float targetHeight = heightAboveBird;
         float targetLookUp = 0f;
         if (bird != null)
         {
-            // Para la perspectiva de cámara se usa la inclinación de trayectoria/subida, evitando
-            // que la maniobra de freno (que pone el morro a 75°) hunda la cámara bajo tierra.
-            float bodyPitch = bird.BodyPitch + bird.BrakePitch; // negativo = morro arriba, positivo = abajo
+            float bodyPitch = bird.BodyPitch + bird.BrakePitch;
             float climb = Mathf.Clamp01(-bodyPitch / Mathf.Max(1f, climbAngleForMaxCameraShift));
             float dive = Mathf.Clamp01(bodyPitch / Mathf.Max(1f, diveAngleForFullEffect));
             targetHeight = Mathf.Lerp(heightAboveBird, climbingCameraHeight, climb);
             targetHeight = Mathf.Lerp(targetHeight, divingCameraHeight, dive);
             targetLookUp = climbLookAbove * climb;
 
-            // Al frenar, elevamos ligeramente la perspectiva para ver con claridad sobre las alas perpendiculares
             if (bird.IsBraking)
                 targetHeight = Mathf.Lerp(targetHeight, heightAboveBird + 0.8f, bird.CurrentInput.Brake);
         }
-        // SmoothDamp: arranca y frena suave (sin tirones), así los vaivenes de cada aletazo no se notan.
+
         currentHeight = Mathf.SmoothDamp(currentHeight, targetHeight, ref heightVelocity, pitchEffectSmoothTime);
         currentLookUp = Mathf.SmoothDamp(currentLookUp, targetLookUp, ref lookUpVelocity, pitchEffectSmoothTime);
 
         ApplyTransform();
 
+        // FOV Dinámico: se ensancha con la velocidad para sensación de velocidad/túnel de viento
         if (cam != null)
         {
             float targetFov = fieldOfView;
             if (widenFovWithSpeed && bird != null)
+            {
                 targetFov = Mathf.Lerp(fieldOfView, maxSpeedFov, bird.NormalizedSpeed);
+            }
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-fovSmoothing * Time.deltaTime));
         }
     }
