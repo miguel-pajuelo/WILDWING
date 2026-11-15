@@ -74,7 +74,7 @@ public class BirdController : MonoBehaviour
     [Tooltip("Velocidad de subida (m/s) a partir de la cual el morro llega al ángulo completo. Más bajo = se inclina antes.")]
     [SerializeField] private float climbRateForFullPitch = 1.5f;
     [Tooltip("Velocidad a la que el morro sube/baja al empezar o dejar de subir (grados/s).")]
-    [SerializeField] private float climbPitchResponse = 120f;
+    [SerializeField] private float climbPitchResponse = 160f;
 
     [Header("Subida empinada (aletear seguido)")]
     [Tooltip("Ángulo máximo hacia arriba (grados) aleteando sin parar. Tope para que no dé la vuelta.")]
@@ -117,8 +117,8 @@ public class BirdController : MonoBehaviour
     [SerializeField] private float maxFlapPushTime = 0.15f;
     [Tooltip("Velocidad máxima de subida (m/s), x Climb Multiplier.")]
     [SerializeField] private float maxClimbRate = 4.5f;
-    [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más alto = se para antes (menos inercia).")]
-    [SerializeField] private float climbBrake = 8f;
+    [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más bajo = subida más suave y prolongada.")]
+    [SerializeField] private float climbBrake = 3.5f;
 
     [Header("Depuración (solo lectura)")]
     [SerializeField] private float debugSpeed;
@@ -240,12 +240,27 @@ public class BirdController : MonoBehaviour
         //    Si pulsas a mitad de uno, el actual se termina más rápido y después empieza el siguiente.
         UpdateFlapState(input, dt);
 
-        // 4) Fuerzas de avance (todo en m/s²).
+        // 4) Fuerzas de avance y sustentación (todo en m/s²).
         float flapForwardThrust = 0f;
         float liftAcceleration = 0f;
-        if (flapPushTimeLeft > 0f)
+
+        // Sincronización aerodinámica: el golpe de ala (downstroke) genera la fuerza física
+        // exactamente cuando las alas baten hacia abajo (entre 0.08 y 0.50 del ciclo).
+        const float downstrokeStart = 0.08f;
+        const float downstrokeEnd = 0.50f;
+
+        if (isFlapping && flapProgress >= downstrokeStart && flapProgress <= downstrokeEnd)
         {
-            float pushFraction = Mathf.Min(dt, flapPushTimeLeft) / dt; // por si el empuje acaba a mitad del paso
+            float strokePhase = (flapProgress - downstrokeStart) / (downstrokeEnd - downstrokeStart);
+            // Curva senoidal de potencia que alcanza su punto álgido en el centro de la batida
+            float strokePower = Mathf.Sin(strokePhase * Mathf.PI);
+
+            flapForwardThrust = flapForwardImpulse * pushStrength * strokePower * 1.6f;
+            liftAcceleration = flapImpulse * climbMultiplier * pushStrength * strokePower * 1.6f;
+        }
+        else if (flapPushTimeLeft > 0f)
+        {
+            float pushFraction = Mathf.Min(dt, flapPushTimeLeft) / dt; // para aleteos asistidos externos
             flapPushTimeLeft -= dt;
             flapForwardThrust = flapForwardImpulse * pushStrength / pushDuration * pushFraction;
             liftAcceleration = flapImpulse * climbMultiplier * pushStrength / pushDuration * pushFraction;
@@ -287,7 +302,9 @@ public class BirdController : MonoBehaviour
         }
         if (input.Dive > 0f) ClimbVelocity *= 1f - input.Dive;
 
-        // 6) Morro hacia arriba mientras sube. Cuanto más seguido aleteas, más empinado (hasta maxSteepClimbAngle).
+        // 6) Inclinación del morro hacia arriba.
+        // Se sincroniza con el aleteo para que el cuerpo apunte hacia arriba CON el aletazo,
+        // evitando el desfase donde el pájaro sube primero y se inclina después.
         if (!isFlapping)
             climbSteepness = Mathf.MoveTowards(climbSteepness, 0f, steepnessDecay * dt);
         if (input.Dive >= 0.5f) climbSteepness = 0f;
@@ -295,7 +312,16 @@ public class BirdController : MonoBehaviour
         float climbAmount = Mathf.Clamp01(ClimbVelocity / Mathf.Max(0.01f, climbRateForFullPitch * climbMultiplier));
         float normalClimbAngle = climbPitchAngle * climbAmount;
         float steepClimbAngle = maxSteepClimbAngle * climbSteepness;
-        float targetClimbPitch = Mathf.Min(Mathf.Max(normalClimbAngle, steepClimbAngle), maxSteepClimbAngle);
+
+        // Anticipación dinámica del golpe de ala: durante la batida el morro se eleva inmediatamente
+        float activeFlapPitch = 0f;
+        if (isFlapping)
+        {
+            float flapPitchPhase = Mathf.Sin(Mathf.Clamp01(flapProgress / 0.55f) * Mathf.PI);
+            activeFlapPitch = climbPitchAngle * (0.75f + 0.25f * climbSteepness) * flapPitchPhase;
+        }
+
+        float targetClimbPitch = Mathf.Min(Mathf.Max(Mathf.Max(normalClimbAngle, steepClimbAngle), activeFlapPitch), maxSteepClimbAngle);
         climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchResponse * dt);
 
         // 7) Pérdida de sustentación: si va lento, cae (aletear al frenar amortigua la caída).
@@ -347,8 +373,8 @@ public class BirdController : MonoBehaviour
     {
         isFlapping = true;
         flapProgress = 0f;
+        pushStrength = 1f;
         climbSteepness = Mathf.Clamp01(climbSteepness + steepnessPerFlap);
-        AddLift(1f, flapDuration);
         Flapped?.Invoke(chained);
     }
 

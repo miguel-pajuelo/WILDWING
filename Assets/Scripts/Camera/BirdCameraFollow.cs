@@ -35,8 +35,8 @@ public class BirdCameraFollow : MonoBehaviour
     [SerializeField] private float divingCameraHeight = 8f;
     [Tooltip("Ángulo de morro hacia abajo (grados) con el que el efecto de picado es completo.")]
     [SerializeField] private float diveAngleForFullEffect = 40f;
-    [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar. Más alto = más suave.")]
-    [SerializeField] private float pitchEffectSmoothTime = 0.9f;
+    [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar. Más bajo = más reactivo a los aletazos.")]
+    [SerializeField] private float pitchEffectSmoothTime = 0.35f;
 
     [Header("Campo de visión")]
     [SerializeField] private float fieldOfView = 65f;

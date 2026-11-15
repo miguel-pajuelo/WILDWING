@@ -36,8 +36,8 @@ public class BirdVisuals : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] private float divePoseTime = 0.75f;
     [Tooltip("Momento del aleteo en que las alas están ARRIBA del todo. Cada pulsación de Espacio empieza el aletazo desde aquí, para que se vea un golpe de ala claro.")]
     [Range(0f, 1f)] [SerializeField] private float flapStartPoseTime = 0f;
-    [Tooltip("Tiempo (s) de mezcla al saltar a esa pose al pulsar Espacio. Más alto = más suave, más bajo = más inmediato.")]
-    [SerializeField] private float flapStartBlend = 0.12f;
+    [Tooltip("Tiempo (s) de mezcla al saltar a esa pose al pulsar Espacio. Más bajo = más inmediato.")]
+    [SerializeField] private float flapStartBlend = 0.08f;
 
     [Header("Velocidades de la animación")]
     [Tooltip("Velocidad del aleteo volando normal (1 = velocidad original de la animación).")]
