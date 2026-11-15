@@ -43,6 +43,8 @@ public class BirdCameraFollow : MonoBehaviour
     [SerializeField] private bool followGuide = false;
     [Tooltip("Intensidad de mezcla con la guía (0 = 100% pájaro, 1 = 100% marcador de rumbo).")]
     [Range(0f, 1f)] [SerializeField] private float guideLookWeight = 0.85f;
+    [Tooltip("Tiempo de suavizado al enfocar la guía para evitar tirones y stutters durante el aleteo (segundos).")]
+    [SerializeField] private float guideSmoothingTime = 0.12f;
     [Tooltip("Referencia al marcador de rumbo (si se deja vacío se busca solo).")]
     [SerializeField] private FlightPathMarker guideMarker;
 
@@ -80,6 +82,8 @@ public class BirdCameraFollow : MonoBehaviour
     private float currentHeight;
     private float currentLookUp;
     private float heightVelocity, lookUpVelocity;
+    private Vector3 smoothedLookPoint;
+    private Vector3 lookPointVelocity;
 
     // Mirada libre
     private float lookYaw;
@@ -140,6 +144,8 @@ public class BirdCameraFollow : MonoBehaviour
     public void SnapToTarget()
     {
         if (target == null) return;
+        smoothedLookPoint = target.position + lookOffset;
+        lookPointVelocity = Vector3.zero;
         currentYaw = TargetYaw();
         currentHeight = heightAboveBird;
         currentLookUp = 0f;
@@ -162,7 +168,8 @@ public class BirdCameraFollow : MonoBehaviour
             if (guideMarker == null) guideMarker = FindAnyObjectByType<FlightPathMarker>();
             if (guideMarker != null)
             {
-                Vector3 toGuide = guideMarker.transform.position - target.position;
+                Vector3 guidePos = smoothedLookPoint != Vector3.zero ? smoothedLookPoint : guideMarker.transform.position;
+                Vector3 toGuide = guidePos - target.position;
                 Vector3 flatGuide = Vector3.ProjectOnPlane(toGuide, Vector3.up);
                 if (flatGuide.sqrMagnitude > 0.5f)
                 {
@@ -238,17 +245,22 @@ public class BirdCameraFollow : MonoBehaviour
 
         // Rotación base hacia el punto de mira (con Roll = 0 siempre para evitar mareos en VR)
         Vector3 birdLookPoint = target.position + lookOffset + Vector3.up * currentLookUp;
-        Vector3 finalLookPoint = birdLookPoint;
+        Vector3 targetLookPoint = birdLookPoint;
 
-        // Si sigue la guía, el punto de mira enfoca hacia el marcador de rumbo en vez del morro
+        // Si sigue la guía, el punto de mira enfoca hacia el marcador de rumbo con suavizado anti-stutter
         if (followGuide)
         {
             if (guideMarker == null) guideMarker = FindAnyObjectByType<FlightPathMarker>();
             if (guideMarker != null)
-                finalLookPoint = Vector3.Lerp(birdLookPoint, guideMarker.transform.position, guideLookWeight);
+                targetLookPoint = Vector3.Lerp(birdLookPoint, guideMarker.transform.position, guideLookWeight);
         }
 
-        Quaternion baseLookRotation = Quaternion.LookRotation(finalLookPoint - transform.position, Vector3.up);
+        if (smoothedLookPoint == Vector3.zero) smoothedLookPoint = targetLookPoint;
+        smoothedLookPoint = Vector3.SmoothDamp(smoothedLookPoint, targetLookPoint, ref lookPointVelocity, followGuide ? guideSmoothingTime : 0.04f);
+
+        Vector3 lookDir = smoothedLookPoint - transform.position;
+        if (lookDir.sqrMagnitude < 0.01f) lookDir = transform.forward;
+        Quaternion baseLookRotation = Quaternion.LookRotation(lookDir, Vector3.up);
 
         // Aplicar la mirada libre de la cabeza sobre la orientación base
         Quaternion headLook = Quaternion.Euler(lookPitch, lookYaw, 0f);

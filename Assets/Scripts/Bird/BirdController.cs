@@ -62,6 +62,14 @@ public class BirdController : MonoBehaviour
     [SerializeField] private float stallSpeedThreshold = 12f;
     [Tooltip("Velocidad de caída (m/s) cuando va a la velocidad mínima.")]
     [SerializeField] private float stallSinkSpeed = 10f;
+    [Tooltip("Velocidad horizontal mínima garantizada durante el stall o vuelo lento (m/s).")]
+    [SerializeField] private float stallMinHorizontalSpeed = 10f;
+
+    [Header("Asistencia de Despegue desde el Suelo")]
+    [Tooltip("Duración (s) de gravedad reducida tras tocar el suelo.")]
+    [SerializeField] private float groundAssistDuration = 8f;
+    [Tooltip("Gravedad reducida durante la asistencia de despegue (m/s²).")]
+    [SerializeField] private float groundAssistGravity = 5f;
 
     [Header("Ángulo del morro (grados, positivo = hacia abajo)")]
     [Tooltip("Inclinación al planear: un poco hacia abajo, así pierde altura poco a poco.")]
@@ -134,12 +142,15 @@ public class BirdController : MonoBehaviour
     private float pushDuration = 1f;
     private float pushStrength = 1f;
     private bool isTouchingSomething;
+    private float groundAssistTimer;
     private float climbPitch; // grados de morro hacia arriba por estar subiendo (>= 0)
     private float climbSteepness; // 0..1, crece con cada aletazo seguido
     private float brakePitch; // grados de morro hacia arriba por frenado aerodinámico (>= 0)
 
     // --- Estado público (lo usan BirdVisuals, la cámara, la UI...) ---
     public float Speed { get; private set; }
+    /// <summary>Tiempo restante de gravedad reducida (g=5) tras tocar el suelo (s).</summary>
+    public float GroundAssistTimer => groundAssistTimer;
     /// <summary>Aceleración de avance en el último paso (m/s²). Positiva = ganando velocidad.</summary>
     public float Acceleration { get; private set; }
     /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
@@ -220,13 +231,21 @@ public class BirdController : MonoBehaviour
         if (input.Brake > 0.3f) input.Dive = 0f;
         CurrentInput = input;
 
-        // Si nos hemos chocado, limitar velocidad pero nunca frenar a cero para permitir despegue
+        // Gestión de colisión y asistencia de gravedad (5 m/s² durante 8s tras tocar el suelo)
         if (isTouchingSomething)
         {
-            Speed = Mathf.Max(minFlightSpeed, Mathf.Min(Speed, Mathf.Max(minFlightSpeed, Vector3.Dot(rb.linearVelocity, transform.forward))));
+            groundAssistTimer = groundAssistDuration;
+            Speed = Mathf.Max(stallMinHorizontalSpeed, Mathf.Min(Speed, Mathf.Max(stallMinHorizontalSpeed, Vector3.Dot(rb.linearVelocity, transform.forward))));
             // Enderezar el morro si está apuntando hacia abajo contra el suelo
             if (Pitch > 0f) Pitch = Mathf.MoveTowards(Pitch, 0f, 180f * dt);
         }
+        else if (groundAssistTimer > 0f)
+        {
+            groundAssistTimer -= dt;
+        }
+
+        // Gravedad efectiva reducida (g=5) para facilitar la subida y despegue
+        float effectiveGravity = (groundAssistTimer > 0f) ? groundAssistGravity : g;
 
         // 1) Ángulo del morro: recto (aleteando) -> algo abajo (planeo) -> muy abajo (picado).
         float targetPitch = Mathf.Lerp(0f, glidePitch, input.Forward);
@@ -274,9 +293,9 @@ public class BirdController : MonoBehaviour
         float flappingPosture = (1f - input.Forward) * (1f - input.Dive) * (1f - input.Brake);
         float thrust = idleFlapThrust * flappingPosture + flapForwardThrust;
 
-        // Gravedad según hacia dónde apunta el cuerpo: abajo acelera, arriba frena.
+        // Gravedad según hacia dónde apunta el cuerpo: abajo acelera, arriba frena (con gravedad asistida tras suelo).
         float sinPitch = Mathf.Sin(BodyPitch * Mathf.Deg2Rad);
-        float gravity = g * sinPitch * (sinPitch > 0f ? downhillGravityScale : uphillGravityScale);
+        float gravity = effectiveGravity * sinPitch * (sinPitch > 0f ? downhillGravityScale : uphillGravityScale);
 
         // Rozamiento del aire según la postura: aleteando -> planeando -> picado + freno aerodinámico.
         float dragCoefficient = Mathf.Lerp(dragFlapping, dragGliding, input.Forward);
@@ -288,16 +307,16 @@ public class BirdController : MonoBehaviour
         Acceleration = thrust + gravity - drag - brakeDecel;
         Speed = Mathf.Clamp(Speed + Acceleration * dt, minFlightSpeed, maxFlightSpeed);
 
-        // 5) Subida: el empuje vertical del aletazo lucha contra la gravedad. Sin empuje, deja de subir enseguida.
+        // 5) Subida: el empuje vertical del aletazo lucha contra la gravedad efectiva. Sin empuje, deja de subir enseguida.
         if (liftAcceleration > 0f)
         {
-            float netLift = liftAcceleration - g * liftGravityScale;
+            float netLift = liftAcceleration - effectiveGravity * liftGravityScale;
             ClimbVelocity = Mathf.Clamp(ClimbVelocity + netLift * dt, 0f, maxClimbRate * climbMultiplier);
         }
         else if (input.Brake > 0.1f)
         {
             // El aleteo activo con alas extendidas frena la caída y sostiene al pájaro en el aire
-            float targetBrakeLift = (brakeLift - g * 0.4f) * input.Brake;
+            float targetBrakeLift = (brakeLift - effectiveGravity * 0.4f) * input.Brake;
             ClimbVelocity = Mathf.MoveTowards(ClimbVelocity, Mathf.Max(0f, targetBrakeLift), 8f * dt);
         }
         else
@@ -335,19 +354,31 @@ public class BirdController : MonoBehaviour
         float stall = Mathf.InverseLerp(stallSpeedThreshold, minFlightSpeed, Speed);
         float sink = isTouchingSomething ? 0f : stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.2f : 1f) * (1f - input.Brake * 0.85f);
 
-        // Despegue desde el suelo: si el jugador aletea o hay impulso de subida en contacto con el suelo, elevarlo
+        // Despegue desde el suelo: si el jugador aletea o hay impulso de subida en contacto con el suelo, elevarlo con fuerza
         if (isTouchingSomething && (isFlapping || liftAcceleration > 0f))
         {
-            ClimbVelocity = Mathf.Max(ClimbVelocity, 8.5f);
-            climbPitch = Mathf.Max(climbPitch, 28f);
-            rb.position += Vector3.up * (2.5f * dt);
+            ClimbVelocity = Mathf.Max(ClimbVelocity, 9.5f);
+            climbPitch = Mathf.Max(climbPitch, 32f);
+            rb.position += Vector3.up * (3.5f * dt);
         }
 
         // 8) Aplicar al Rigidbody: el cuerpo apunta con BodyPitch; la trayectoria = avance + subida - caída.
         // Con la subida empinada, la velocidad de avance también apunta hacia arriba (sube de verdad, no solo mira).
         Quaternion pathRotation = Quaternion.Euler(Pitch - climbPitch * climbSteepness, yaw, 0f);
         rb.MoveRotation(Quaternion.Euler(BodyPitch, yaw, 0f));
-        rb.linearVelocity = pathRotation * Vector3.forward * Speed + Vector3.up * (ClimbVelocity - sink);
+
+        Vector3 forwardDir = pathRotation * Vector3.forward;
+        Vector3 forwardHoriz = new Vector3(forwardDir.x, 0f, forwardDir.z);
+        float horizMag = forwardHoriz.magnitude;
+        float effectiveForwardSpeed = Speed;
+
+        // Movimiento horizontal durante el Stall garantizado a un mínimo de 10 m/s
+        if (horizMag > 0.05f && effectiveForwardSpeed * horizMag < stallMinHorizontalSpeed)
+        {
+            effectiveForwardSpeed = stallMinHorizontalSpeed / horizMag;
+        }
+
+        rb.linearVelocity = forwardDir * effectiveForwardSpeed + Vector3.up * (ClimbVelocity - sink);
 
         debugSpeed = Speed;
         debugAcceleration = Acceleration;
@@ -401,5 +432,6 @@ public class BirdController : MonoBehaviour
         Flapped?.Invoke(chained);
     }
 
+    private void OnCollisionEnter(Collision collision) => isTouchingSomething = true;
     private void OnCollisionStay(Collision collision) => isTouchingSomething = true;
 }

@@ -14,8 +14,10 @@ public class FlightPathMarker : MonoBehaviour
     [Header("Proyección")]
     [Tooltip("Distancia por delante del pájaro donde flota el marcador (metros).")]
     [SerializeField] private float projectionDistance = 18f;
-    [Tooltip("Velocidad de suavizado de posición (más alto = más reactivo).")]
-    [SerializeField] private float followSpeed = 16f;
+    [Tooltip("Tiempo de suavizado para absorber impulsos de aleteo (segundos).")]
+    [SerializeField] private float positionSmoothTime = 0.12f;
+    [Tooltip("Tiempo de filtrado de dirección de vuelo para evitar vibraciones en la cámara (segundos).")]
+    [SerializeField] private float directionSmoothTime = 0.20f;
 
     [Header("Aspecto")]
     [Tooltip("Color traslúcido del marcador.")]
@@ -28,6 +30,9 @@ public class FlightPathMarker : MonoBehaviour
     private Rigidbody birdRb;
     private Transform visualContainer;
     private Material markerMaterial;
+    private Vector3 smoothedDirection;
+    private Vector3 dirVelocity;
+    private Vector3 posVelocity;
 
     private void Awake()
     {
@@ -99,21 +104,23 @@ public class FlightPathMarker : MonoBehaviour
         if (bird == null) return;
 
         // Vector de velocidad real del pájaro
-        Vector3 velocity = birdRb != null ? birdRb.linearVelocity : Vector3.zero;
-        Vector3 flightDirection;
+        Vector3 rawVelocity = birdRb != null ? birdRb.linearVelocity : Vector3.zero;
+        Vector3 rawDirection = (rawVelocity.sqrMagnitude > 1.5f) ? rawVelocity.normalized : bird.transform.forward;
 
-        if (velocity.sqrMagnitude > 1.5f)
-            flightDirection = velocity.normalized;
-        else
-            flightDirection = bird.transform.forward;
+        if (smoothedDirection == Vector3.zero) smoothedDirection = rawDirection;
+        smoothedDirection = Vector3.SmoothDamp(smoothedDirection, rawDirection, ref dirVelocity, directionSmoothTime);
+        if (smoothedDirection.sqrMagnitude > 0.001f) smoothedDirection.Normalize();
 
-        // Posición proyectada en el espacio 3D por delante del pájaro
-        Vector3 targetPosition = bird.transform.position + flightDirection * projectionDistance;
-        transform.position = Vector3.Lerp(transform.position, targetPosition, followSpeed * Time.deltaTime);
+        // Posición proyectada en el espacio 3D por delante del pájaro con filtrado de impulsos
+        Vector3 targetPosition = bird.transform.position + smoothedDirection * projectionDistance;
+        transform.position = Vector3.SmoothDamp(transform.position, targetPosition, ref posVelocity, positionSmoothTime);
 
-        // Orientar la flecha y marcador hacia la trayectoria de vuelo
-        if (flightDirection.sqrMagnitude > 0.001f)
-            transform.rotation = Quaternion.LookRotation(flightDirection);
+        // Orientar la flecha y marcador hacia la trayectoria de vuelo filtrada
+        if (smoothedDirection.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRot = Quaternion.LookRotation(smoothedDirection);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, 1f - Mathf.Exp(-12f * Time.deltaTime));
+        }
 
         // Efecto de pulsación suave para que sea fácilmente distinguible
         if (visualContainer != null && enablePulsing)
