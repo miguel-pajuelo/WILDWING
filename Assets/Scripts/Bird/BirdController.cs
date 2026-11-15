@@ -88,6 +88,18 @@ public class BirdController : MonoBehaviour
     [Tooltip("Grados por segundo a giro máximo.")]
     [SerializeField] private float turnRate = 90f;
 
+    [Header("Frenado / Air-Brake (S)")]
+    [Tooltip("Deceleración máxima producida por el freno aerodinámico (m/s²).")]
+    [SerializeField] private float brakeDeceleration = 28f;
+    [Tooltip("Rozamiento aerodinámico extra al frenar.")]
+    [SerializeField] private float dragBraking = 0.012f;
+    [Tooltip("Ángulo de morro hacia arriba al frenar (grados, perpendicular al avance).")]
+    [SerializeField] private float brakePitchAngle = 75f;
+    [Tooltip("Velocidad de respuesta para entrar y salir de la postura de frenado (grados/s).")]
+    [SerializeField] private float brakePitchResponse = 140f;
+    [Tooltip("Sustentación vertical durante el frenado producida por el aleteo contra el aire.")]
+    [SerializeField] private float brakeLift = 6.5f;
+
     [Header("Aletazo")]
     [Tooltip("Duración (s) de un aletazo completo. La animación se adapta a este tiempo. Más alto = aleteo más lento y pausado.")]
     [SerializeField] private float flapDuration = 1.1f;
@@ -124,6 +136,7 @@ public class BirdController : MonoBehaviour
     private bool isTouchingSomething;
     private float climbPitch; // grados de morro hacia arriba por estar subiendo (>= 0)
     private float climbSteepness; // 0..1, crece con cada aletazo seguido
+    private float brakePitch; // grados de morro hacia arriba por frenado aerodinámico (>= 0)
 
     // --- Estado público (lo usan BirdVisuals, la cámara, la UI...) ---
     public float Speed { get; private set; }
@@ -131,8 +144,12 @@ public class BirdController : MonoBehaviour
     public float Acceleration { get; private set; }
     /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
     public float Pitch { get; private set; }
-    /// <summary>Ángulo real del cuerpo: Pitch menos lo que levanta el morro al subir.</summary>
-    public float BodyPitch => Pitch - climbPitch;
+    /// <summary>Ángulo real del cuerpo: Pitch menos lo que levanta el morro al subir o al frenar.</summary>
+    public float BodyPitch => Pitch - climbPitch - brakePitch;
+    /// <summary>Grados de morro hacia arriba aplicados por la maniobra de freno.</summary>
+    public float BrakePitch => brakePitch;
+    /// <summary>¿Está el pájaro ejecutando la maniobra de freno aerodinámico?</summary>
+    public bool IsBraking => CurrentInput.Brake > 0.1f;
     /// <summary>0..1: cuánto se ha "empinado" la subida por aletear seguido.</summary>
     public float ClimbSteepness => climbSteepness;
     /// <summary>Velocidad vertical extra por los aletazos (m/s, positiva = subiendo).</summary>
@@ -145,9 +162,8 @@ public class BirdController : MonoBehaviour
     public bool IsFlapping => isFlapping;
     /// <summary>Progreso (0..1) del aletazo actual.</summary>
     public float FlapProgress => flapProgress;
-    /// <summary>Multiplicador de velocidad del aletazo actual: 1 = normal; rápido si hay otro esperando o se mantiene Espacio
-    /// (mantener = como pulsar lo más rápido posible).</summary>
-    public float FlapRateMultiplier => (queuedFlaps > 0 || CurrentInput.FlapHeld) ? flapHurryMultiplier : 1f;
+    /// <summary>Multiplicador de velocidad del aletazo actual: rápido si hay otro esperando en cola.</summary>
+    public float FlapRateMultiplier => (queuedFlaps > 0) ? flapHurryMultiplier : 1f;
 
     /// <summary>Se lanza cada vez que el pájaro da un aletazo (para animación, sonido...).</summary>
     /// <param>chained: true si empieza justo al acabar el anterior (las alas ya están arriba).</param>
@@ -196,8 +212,12 @@ public class BirdController : MonoBehaviour
         float g = Physics.gravity.magnitude;
         BirdInput input = inputSource != null ? inputSource.ReadInput() : BirdInput.None;
         input.Forward = Mathf.Clamp01(input.Forward);
+        input.Brake = Mathf.Clamp01(input.Brake);
         input.Dive = Mathf.Clamp01(input.Dive);
         input.Turn = Mathf.Clamp(input.Turn, -1f, 1f);
+
+        // Frenar anula el picado (no se puede plegar alas y frenar a la vez)
+        if (input.Brake > 0.3f) input.Dive = 0f;
         CurrentInput = input;
 
         // Si nos hemos chocado, la velocidad real es menor que la que creíamos llevar.
@@ -208,6 +228,10 @@ public class BirdController : MonoBehaviour
         float targetPitch = Mathf.Lerp(0f, glidePitch, input.Forward);
         targetPitch = Mathf.Lerp(targetPitch, divePitch, input.Dive);
         Pitch = Mathf.MoveTowards(Pitch, targetPitch, pitchResponse * dt);
+
+        // 1b) Frenado / Air-brake: inclinación perpendicular a la dirección del flujo de aire (flare).
+        float targetBrakePitch = brakePitchAngle * input.Brake;
+        brakePitch = Mathf.MoveTowards(brakePitch, targetBrakePitch, brakePitchResponse * dt);
 
         // 2) Giro.
         yaw += input.Turn * turnRate * dt;
@@ -227,20 +251,22 @@ public class BirdController : MonoBehaviour
             liftAcceleration = flapImpulse * climbMultiplier * pushStrength / pushDuration * pushFraction;
         }
 
-        // Alas abiertas aleteando dan empuje de crucero; planeando o en picado no.
-        float flappingPosture = (1f - input.Forward) * (1f - input.Dive);
+        // Alas abiertas aleteando dan empuje de crucero; planeando, en picado o frenando no.
+        float flappingPosture = (1f - input.Forward) * (1f - input.Dive) * (1f - input.Brake);
         float thrust = idleFlapThrust * flappingPosture + flapForwardThrust;
 
         // Gravedad según hacia dónde apunta el cuerpo: abajo acelera, arriba frena.
         float sinPitch = Mathf.Sin(BodyPitch * Mathf.Deg2Rad);
         float gravity = g * sinPitch * (sinPitch > 0f ? downhillGravityScale : uphillGravityScale);
 
-        // Rozamiento del aire según la postura: aleteando -> planeando -> picado.
+        // Rozamiento del aire según la postura: aleteando -> planeando -> picado + freno aerodinámico.
         float dragCoefficient = Mathf.Lerp(dragFlapping, dragGliding, input.Forward);
         dragCoefficient = Mathf.Lerp(dragCoefficient, dragDiving, input.Dive);
+        dragCoefficient += dragBraking * input.Brake;
         float drag = dragCoefficient * Speed * Speed;
 
-        Acceleration = thrust + gravity - drag;
+        float brakeDecel = brakeDeceleration * input.Brake;
+        Acceleration = thrust + gravity - drag - brakeDecel;
         Speed = Mathf.Clamp(Speed + Acceleration * dt, minFlightSpeed, maxFlightSpeed);
 
         // 5) Subida: el empuje vertical del aletazo lucha contra la gravedad. Sin empuje, deja de subir enseguida.
@@ -249,6 +275,12 @@ public class BirdController : MonoBehaviour
             float netLift = liftAcceleration - g * liftGravityScale;
             ClimbVelocity = Mathf.Clamp(ClimbVelocity + netLift * dt, 0f, maxClimbRate * climbMultiplier);
         }
+        else if (input.Brake > 0.1f)
+        {
+            // El aleteo activo con alas extendidas frena la caída y sostiene al pájaro en el aire
+            float targetBrakeLift = (brakeLift - g * 0.4f) * input.Brake;
+            ClimbVelocity = Mathf.MoveTowards(ClimbVelocity, Mathf.Max(0f, targetBrakeLift), 8f * dt);
+        }
         else
         {
             ClimbVelocity *= Mathf.Exp(-climbBrake * dt);
@@ -256,7 +288,7 @@ public class BirdController : MonoBehaviour
         if (input.Dive > 0f) ClimbVelocity *= 1f - input.Dive;
 
         // 6) Morro hacia arriba mientras sube. Cuanto más seguido aleteas, más empinado (hasta maxSteepClimbAngle).
-        if (!isFlapping && !input.FlapHeld)
+        if (!isFlapping)
             climbSteepness = Mathf.MoveTowards(climbSteepness, 0f, steepnessDecay * dt);
         if (input.Dive >= 0.5f) climbSteepness = 0f;
 
@@ -266,9 +298,9 @@ public class BirdController : MonoBehaviour
         float targetClimbPitch = Mathf.Min(Mathf.Max(normalClimbAngle, steepClimbAngle), maxSteepClimbAngle);
         climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchResponse * dt);
 
-        // 7) Pérdida de sustentación: si va lento, cae (aletear lo compensa).
+        // 7) Pérdida de sustentación: si va lento, cae (aletear al frenar amortigua la caída).
         float stall = Mathf.InverseLerp(stallSpeedThreshold, minFlightSpeed, Speed);
-        float sink = stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.3f : 1f);
+        float sink = stall * stallSinkSpeed * (liftAcceleration > 0f ? 0.3f : 1f) * (1f - input.Brake * 0.85f);
 
         // 8) Aplicar al Rigidbody: el cuerpo apunta con BodyPitch; la trayectoria = avance + subida - caída.
         // Con la subida empinada, la velocidad de avance también apunta hacia arriba (sube de verdad, no solo mira).
@@ -296,10 +328,6 @@ public class BirdController : MonoBehaviour
             if (!isFlapping) StartFlap(chained: false);
             else queuedFlaps = Mathf.Min(queuedFlaps + 1, Mathf.Max(1, maxQueuedFlaps));
         }
-        else if (input.FlapHeld && !isFlapping)
-        {
-            StartFlap(chained: false); // mantenido: si por lo que sea no está aleteando, empieza
-        }
 
         if (!isFlapping) return;
 
@@ -311,10 +339,6 @@ public class BirdController : MonoBehaviour
             {
                 queuedFlaps--;
                 StartFlap(chained: true);
-            }
-            else if (input.FlapHeld)
-            {
-                StartFlap(chained: true); // Espacio mantenido: siguiente aletazo sin pausa
             }
         }
     }

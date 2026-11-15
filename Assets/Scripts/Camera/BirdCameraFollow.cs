@@ -112,12 +112,18 @@ public class BirdCameraFollow : MonoBehaviour
         float targetLookUp = 0f;
         if (bird != null)
         {
-            float bodyPitch = bird.BodyPitch; // negativo = morro arriba, positivo = abajo
+            // Para la perspectiva de cámara se usa la inclinación de trayectoria/subida, evitando
+            // que la maniobra de freno (que pone el morro a 75°) hunda la cámara bajo tierra.
+            float bodyPitch = bird.BodyPitch + bird.BrakePitch; // negativo = morro arriba, positivo = abajo
             float climb = Mathf.Clamp01(-bodyPitch / Mathf.Max(1f, climbAngleForMaxCameraShift));
             float dive = Mathf.Clamp01(bodyPitch / Mathf.Max(1f, diveAngleForFullEffect));
             targetHeight = Mathf.Lerp(heightAboveBird, climbingCameraHeight, climb);
             targetHeight = Mathf.Lerp(targetHeight, divingCameraHeight, dive);
             targetLookUp = climbLookAbove * climb;
+
+            // Al frenar, elevamos ligeramente la perspectiva para ver con claridad sobre las alas perpendiculares
+            if (bird.IsBraking)
+                targetHeight = Mathf.Lerp(targetHeight, heightAboveBird + 0.8f, bird.CurrentInput.Brake);
         }
         // SmoothDamp: arranca y frena suave (sin tirones), así los vaivenes de cada aletazo no se notan.
         currentHeight = Mathf.SmoothDamp(currentHeight, targetHeight, ref heightVelocity, pitchEffectSmoothTime);

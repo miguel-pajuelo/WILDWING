@@ -82,6 +82,12 @@ public class BirdVisuals : MonoBehaviour
     [SerializeField] private float maxBankAngle = 40f;
     [SerializeField] private float bankSmoothing = 4f;
 
+    [Header("Frenado / Air-Brake")]
+    [Tooltip("Velocidad de aleteo mientras frena con las alas extendidas (1 = velocidad original).")]
+    [SerializeField] private float brakeFlapSpeed = 1.35f;
+    [Tooltip("Vibración de las alas y cuerpo por la resistencia del aire durante el frenado.")]
+    [SerializeField] private float brakeFlutterIntensity = 2.5f;
+
     [Header("Alas plegadas en picado (Shift)")]
     [Tooltip("Hueso raíz del ala izquierda. Si se deja vacío se busca 'Wing.Left' dentro del modelo.")]
     [SerializeField] private Transform leftWingRoot;
@@ -230,8 +236,8 @@ public class BirdVisuals : MonoBehaviour
         currentBank = Mathf.Lerp(currentBank, -input.Turn * maxBankAngle, 1f - Mathf.Exp(-bankSmoothing * dt));
         // (El morro hacia arriba al subir ya lo hace BirdController girando todo el cuerpo.)
 
-        // Plegado de alas en picado (entra y sale suavemente).
-        float targetFold = input.Dive > 0.5f ? diveFoldAmount : 0f;
+        // Plegado de alas en picado (entra y sale suavemente, se anula al frenar).
+        float targetFold = (input.Dive > 0.5f && input.Brake <= 0.2f) ? diveFoldAmount : 0f;
         foldWeight = Mathf.Lerp(foldWeight, targetFold, 1f - Mathf.Exp(-foldSmoothing * dt));
 
         // El cuerpo sube y baja solo cuando las alas se están moviendo de verdad.
@@ -248,7 +254,8 @@ public class BirdVisuals : MonoBehaviour
         float t = Mathf.Repeat(state.normalizedTime, 1f);
         currentAnimTime = t;
 
-        bool gliding = input.Forward > 0.5f && input.Dive <= 0.5f;
+        bool braking = input.Brake > 0.2f;
+        bool gliding = input.Forward > 0.5f && input.Dive <= 0.5f && !braking;
 
         // Aleteos sueltos al planear: cada glideFlapCheckInterval segundos se tira un random.
         if (gliding && strokeTimeLeft <= 0f && heldPose >= 0f)
@@ -284,6 +291,13 @@ public class BirdVisuals : MonoBehaviour
             strokeTimeLeft -= dt;
             LeaveManualControl();
             SetAnimSpeed(strokeSpeed, dt);
+        }
+        else if (braking)
+        {
+            // Maniobra Air-brake: alas extendidas y aleteo activo contra el aire
+            heldPose = -1f;
+            LeaveManualControl();
+            SetAnimSpeed(brakeFlapSpeed, dt);
         }
         else if (input.Dive > 0.5f)
         {
@@ -376,8 +390,11 @@ public class BirdVisuals : MonoBehaviour
         // Sube-baja del cuerpo sincronizado con el aleteo.
         float bob = Mathf.Sin((currentAnimTime + flapBobPhase) * 2f * Mathf.PI) * flapBobHeight * bobWeight;
 
+        // Vibración aerodinámica de frenado (resistencia del aire al poner el cuerpo perpendicular)
+        float brakeFlutter = (Mathf.PerlinNoise(noiseSeed + 93f, Time.time * 25f) - 0.5f) * 2f * brakeFlutterIntensity * controller.CurrentInput.Brake;
+
         model.localPosition = modelBasePosition + Vector3.up * bob;
-        model.localRotation = Quaternion.Euler(turbPitch, 0f, currentBank + turbRoll) * modelBaseRotation;
+        model.localRotation = Quaternion.Euler(turbPitch + brakeFlutter, 0f, currentBank + turbRoll) * modelBaseRotation;
 
         // Después de colocar el modelo, plegar las alas encima de la animación.
         if (foldWeight > 0.001f)

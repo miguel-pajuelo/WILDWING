@@ -18,14 +18,11 @@ public struct BirdInput
     /// </summary>
     public bool Flap;
 
-    /// <summary>
-    /// true mientras se mantiene la orden de aletear (Espacio apretado). Mientras esté a true el pájaro
-    /// encadena aletazos sin parar. La cámara puede dejarlo a false si solo detecta movimientos sueltos.
-    /// </summary>
-    public bool FlapHeld;
-
     /// <summary>0..1 — Picado (Shift / brazos pegados al torso).</summary>
     public float Dive;
+
+    /// <summary>0..1 — Frenado / Air-brake (S / palmas hacia delante): cuerpo perpendicular al avance y alas abiertas aleteando.</summary>
+    public float Brake;
 
     public static BirdInput None => new BirdInput();
 }

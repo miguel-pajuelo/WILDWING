@@ -3,10 +3,11 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Control por teclado (nuevo Input System).
-///   (nada)  -> vuela aleteando a velocidad lenta
-///   W       -> planear (alas quietas, más rápido)
+///   (nada)  -> vuela aleteando a velocidad de crucero
+///   W       -> planear (alas quietas, conserva velocidad)
+///   S       -> frenar / air-brake (cuerpo vertical, alas abiertas aleteando)
 ///   A / D   -> girar
-///   Espacio -> un aleteo por pulsación; mantenido, aletea sin parar (gana altura)
+///   Espacio -> un aleteo por pulsación (no repite al mantener)
 ///   Shift   -> picado
 ///
 /// Los ejes se suavizan para parecerse a lo que dará la cámara (valores continuos).
@@ -24,18 +25,20 @@ public class KeyboardBirdInput : BirdInputSource
         Keyboard kb = Keyboard.current;
         if (kb == null) { current = BirdInput.None; return; }
 
-        // Aletazo: se guarda hasta que el controlador lo lea (Update y FixedUpdate no van sincronizados).
+        // Aletazo: se guarda hasta que el controlador lo lea (una pulsación = un aleteo).
         if (kb.spaceKey.wasPressedThisFrame) flapPending = true;
 
-        float targetForward = kb.wKey.isPressed ? 1f : 0f;
+        float targetForward = (kb.wKey.isPressed || kb.upArrowKey.isPressed) ? 1f : 0f;
+        float targetBrake = (kb.sKey.isPressed || kb.downArrowKey.isPressed) ? 1f : 0f;
         float targetDive = (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) ? 1f : 0f;
 
         float targetTurn = 0f;
-        if (kb.aKey.isPressed) targetTurn -= 1f;
-        if (kb.dKey.isPressed) targetTurn += 1f;
+        if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) targetTurn -= 1f;
+        if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) targetTurn += 1f;
 
         float step = responsiveness * Time.deltaTime;
         current.Forward = Mathf.MoveTowards(current.Forward, targetForward, step);
+        current.Brake = Mathf.MoveTowards(current.Brake, targetBrake, step);
         current.Turn = Mathf.MoveTowards(current.Turn, targetTurn, step);
         current.Dive = Mathf.MoveTowards(current.Dive, targetDive, step);
     }
@@ -43,9 +46,7 @@ public class KeyboardBirdInput : BirdInputSource
     public override BirdInput ReadInput()
     {
         BirdInput result = current;
-        result.Flap = flapPending; // un aleteo por pulsación
-        Keyboard kb = Keyboard.current;
-        result.FlapHeld = kb != null && kb.spaceKey.isPressed; // mantener = aletear sin parar
+        result.Flap = flapPending; // un aleteo puntual por pulsación
         flapPending = false;
         return result;
     }
