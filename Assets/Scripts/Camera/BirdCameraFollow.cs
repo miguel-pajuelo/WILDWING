@@ -4,9 +4,8 @@ using UnityEngine.Serialization;
 
 /// <summary>
 /// Cámara de seguimiento en tercera persona desacoplada para simulación de vuelo y VR.
-///  - Desacople total: la cámara sigue la posición y el rumbo horizontal del pájaro, pero NO hereda su alabeo (roll),
-///    evitando mareos en VR.
 ///  - Enfoque garantizado: la cámara SIEMPRE enfoca y encuadra al pájaro en el centro de la pantalla.
+///  - Distancia cercana y cinematográfica (3.6m por defecto) con zoom en tiempo real con la rueda del ratón.
 ///  - Modo Guía (followGuide): coloca la cámara detrás del vector de trayectoria real (flight path) manteniendo
 ///    el pájaro perfectamente enfocado en todo momento.
 ///  - Control de mirada libre (Head Tracking): ratón en PC (mantener clic derecho) y giroscopio New Input System.
@@ -19,34 +18,39 @@ public class BirdCameraFollow : MonoBehaviour
 
     [Header("Posición respecto al pájaro")]
     [FormerlySerializedAs("distanceBehind")]
-    [FormerlySerializedAs("distance")]
-    [Tooltip("Distancia detrás del pájaro (metros).")]
-    [SerializeField] private float distance = 5.5f;
+    [Tooltip("Distancia detrás del pájaro (metros). Con 3.6m el pájaro se ve grande, nítido y cercano.")]
+    [SerializeField] private float distance = 3.6f;
 
     [FormerlySerializedAs("heightAboveBird")]
-    [FormerlySerializedAs("height")]
     [Tooltip("Altura por encima del pájaro (metros).")]
-    [SerializeField] private float height = 2.2f;
+    [SerializeField] private float height = 1.25f;
 
-    [Tooltip("Punto al que mira, relativo al pájaro (en metros). Con Y ≈ 0.6..1.0 el pájaro queda centrado.")]
-    [SerializeField] private Vector3 lookOffset = new Vector3(0f, 0.7f, 0f);
+    [Tooltip("Punto al que mira, relativo al pájaro (en metros). Con Y ≈ 0.35 el pájaro queda centrado.")]
+    [SerializeField] private Vector3 lookOffset = new Vector3(0f, 0.35f, 0f);
 
     [Tooltip("Velocidad de suavizado del rumbo al virar (más alto = más reactivo).")]
     [SerializeField] private float yawSmoothing = 6f;
 
+    [Header("Zoom con rueda del ratón (en juego)")]
+    [Tooltip("Permite ajustar la distancia en tiempo real con la rueda del ratón.")]
+    [SerializeField] private bool enableScrollZoom = true;
+    [SerializeField] private float minDistance = 1.8f;
+    [SerializeField] private float maxDistance = 8.0f;
+    [SerializeField] private float zoomSpeed = 0.5f;
+
     [Header("Ajustes dinámicos según subida / picado")]
     [Tooltip("Ajuste de altura de la cámara al subir a tope (metros).")]
-    [SerializeField] private float climbingHeightOffset = -0.6f;
+    [SerializeField] private float climbingHeightOffset = -0.35f;
     [Tooltip("Cuánto más arriba (metros) mira la cámara al subir a tope para ver montañas delante.")]
-    [SerializeField] private float climbLookAbove = 0.6f;
+    [SerializeField] private float climbLookAbove = 0.3f;
     [Tooltip("Ángulo de morro hacia arriba (grados) para el efecto máximo.")]
     [SerializeField] private float climbAngleForMaxCameraShift = 50f;
     [Tooltip("Ajuste de altura de la cámara en picado a tope (metros).")]
-    [SerializeField] private float divingHeightOffset = 1.4f;
+    [SerializeField] private float divingHeightOffset = 0.5f;
     [Tooltip("Ángulo de morro hacia abajo (grados) para el efecto máximo.")]
     [SerializeField] private float diveAngleForFullEffect = 40f;
     [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar.")]
-    [SerializeField] private float pitchEffectSmoothTime = 0.3f;
+    [SerializeField] private float pitchEffectSmoothTime = 0.25f;
 
     [Header("Seguimiento de Guía / Trayectoria")]
     [Tooltip("Si se activa, la posición de la cámara se coloca detrás de la trayectoria de vuelo (guía) en vez del cuerpo, pero SIEMPRE enfocando al pájaro.")]
@@ -205,11 +209,21 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void Update()
     {
+        // 1) Zoom con rueda del ratón en tiempo real
+        if (enableScrollZoom && Mouse.current != null)
+        {
+            float scroll = Mouse.current.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.05f)
+            {
+                distance = Mathf.Clamp(distance - Mathf.Sign(scroll) * zoomSpeed, minDistance, maxDistance);
+            }
+        }
+
         if (!enableFreeLook) return;
 
         bool hasLookInput = false;
 
-        // 1) Giroscopio móvil (Cardboard) vía New Input System
+        // 2) Giroscopio móvil (Cardboard) vía New Input System
         var gyro = UnityEngine.InputSystem.Gyroscope.current;
         if (hasGyro && gyro != null && gyro.enabled)
         {
@@ -222,7 +236,7 @@ public class BirdCameraFollow : MonoBehaviour
             }
         }
 
-        // 2) Ratón en PC (clic derecho mantenido o libre)
+        // 3) Ratón en PC (clic derecho mantenido o libre)
         Mouse mouse = Mouse.current;
         bool isLookingWithMouse = !requireRightClickToLook || (mouse != null && mouse.rightButton.isPressed);
 
@@ -241,7 +255,7 @@ public class BirdCameraFollow : MonoBehaviour
         lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
         lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
 
-        // 3) Auto-recentrado suave si no hay interacción
+        // 4) Auto-recentrado suave si no hay interacción
         if (hasLookInput)
         {
             timeSinceLastLookInput = 0f;
@@ -302,7 +316,7 @@ public class BirdCameraFollow : MonoBehaviour
             targetLookUp = climbLookAbove * climb;
 
             if (bird.IsBraking)
-                targetHeight = Mathf.Lerp(targetHeight, height + 0.6f, bird.CurrentInput.Brake);
+                targetHeight = Mathf.Lerp(targetHeight, height + 0.35f, bird.CurrentInput.Brake);
         }
 
         currentHeight = Mathf.SmoothDamp(currentHeight, targetHeight, ref heightVelocity, pitchEffectSmoothTime);
