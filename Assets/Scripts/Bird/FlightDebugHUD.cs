@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// HUD minimalista de telemetría en pantalla.
@@ -13,7 +14,6 @@ public class FlightDebugHUD : MonoBehaviour
 
     [Header("Configuración")]
     [SerializeField] private bool showHUD = true;
-    [SerializeField] private KeyCode toggleKey = KeyCode.F1;
 
     private Rigidbody birdRb;
     private GUIStyle shadowStyle;
@@ -28,9 +28,13 @@ public class FlightDebugHUD : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(toggleKey) || Input.GetKeyDown(KeyCode.H))
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
         {
-            showHUD = !showHUD;
+            if (kb.f1Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame)
+            {
+                showHUD = !showHUD;
+            }
         }
     }
 
