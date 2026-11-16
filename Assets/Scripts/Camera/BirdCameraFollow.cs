@@ -18,12 +18,12 @@ public class BirdCameraFollow : MonoBehaviour
 
     [Header("Posición respecto al pájaro")]
     [FormerlySerializedAs("distanceBehind")]
-    [Tooltip("Distancia detrás del pájaro (metros). Con 3.6m el pájaro se ve grande, nítido y cercano.")]
-    [SerializeField] private float distance = 3.6f;
+    [Tooltip("Distancia detrás del pájaro (metros). Con 3.4m el pájaro se ve grande, nítido y cercano.")]
+    [SerializeField] private float distance = 3.4f;
 
     [FormerlySerializedAs("heightAboveBird")]
     [Tooltip("Altura por encima del pájaro (metros).")]
-    [SerializeField] private float height = 1.25f;
+    [SerializeField] private float height = 0.9f;
 
     [Tooltip("Punto al que mira, relativo al pájaro (en metros). Con Y ≈ 0.35 el pájaro queda centrado.")]
     [SerializeField] private Vector3 lookOffset = new Vector3(0f, 0.35f, 0f);
@@ -106,6 +106,10 @@ public class BirdCameraFollow : MonoBehaviour
     {
         cam = GetComponent<Camera>();
 
+        if (distance <= 0.05f) distance = 3.4f;
+        if (height <= 0.05f) height = 0.9f;
+        if (lookOffset == Vector3.zero) lookOffset = new Vector3(0f, 0.35f, 0f);
+
         if (target == null)
         {
             BirdController found = FindAnyObjectByType<BirdController>();
@@ -115,8 +119,9 @@ public class BirdCameraFollow : MonoBehaviour
         if (target != null) bird = target.GetComponent<BirdController>();
         if (target == null) Debug.LogWarning("BirdCameraFollow: falta asignar el Target (arrastra el Player).", this);
 
-        // Habilitar giroscopio si está disponible (Cardboard / smartphone) vía New Input System
-        if (UnityEngine.InputSystem.Gyroscope.current != null)
+        // Habilitar giroscopio solo en móvil / Cardboard vía New Input System.
+        // En PC/Editor no se activa para evitar derivas o que un mando bloquee el auto-recentrado.
+        if (Application.isMobilePlatform && UnityEngine.InputSystem.Gyroscope.current != null)
         {
             InputSystem.EnableDevice(UnityEngine.InputSystem.Gyroscope.current);
             hasGyro = true;
@@ -168,6 +173,7 @@ public class BirdCameraFollow : MonoBehaviour
         heightVelocity = lookUpVelocity = 0f;
         lookYaw = 0f;
         lookPitch = 0f;
+        timeSinceLastLookInput = 999f;
         ApplyTransform();
         if (cam != null) cam.fieldOfView = fieldOfView;
     }

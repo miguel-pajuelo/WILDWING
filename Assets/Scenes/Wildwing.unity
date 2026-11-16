@@ -27605,10 +27605,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BirdCameraFollow
   target: {fileID: 1783879313}
-  distance: 3.6
-  distanceBehind: 3.6
-  height: 1.25
-  heightAboveBird: 1.25
+  distance: 3.4
+  distanceBehind: 3.4
+  height: 0.9
+  heightAboveBird: 0.9
   lookOffset: {x: 0, y: 0.35, z: 0}
   yawSmoothing: 6
   climbingCameraHeight: -0.35
@@ -181127,11 +181127,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 253284298084048154, guid: db6e49a961a101a4fae060afa788aeaa, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -15.78
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 253284298084048154, guid: db6e49a961a101a4fae060afa788aeaa, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0.43
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 253284298084048154, guid: db6e49a961a101a4fae060afa788aeaa, type: 3}
       propertyPath: m_LocalRotation.w

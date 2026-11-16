@@ -136,6 +136,14 @@ public class BirdVisuals : MonoBehaviour
         if (model == null && animator != null) model = animator.transform;
         if (model != null)
         {
+            // El modelo visual (01BirdPrefab) debe estar centrado en el Player (0, 0, 0).
+            // Si en el editor de Unity se movió o desalineó accidentalmente, lo corregimos a cero de forma automática.
+            if (model.localPosition.sqrMagnitude > 0.5f)
+            {
+                Debug.LogWarning($"[BirdVisuals] Corrigiendo posición desalineada del modelo visual ({model.localPosition}) a Vector3.zero.", this);
+                model.localPosition = Vector3.zero;
+            }
+
             modelBaseRotation = model.localRotation; // respeta la rotación que le diste al modelo
             modelBasePosition = model.localPosition;
         }
