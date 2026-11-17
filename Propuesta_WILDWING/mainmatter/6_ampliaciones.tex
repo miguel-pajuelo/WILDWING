@@ -1,0 +1,29 @@
+\chapter{Ampliaciones y Mejoras Propuestas}
+\label{chapter:ampliaciones}
+
+En virtud de la ponderación específica asignada a las ampliaciones (2.0 puntos sobre la calificación final, Tabla 6.1 del guión), se incorporan al proyecto WILDWING las siguientes innovaciones técnicas:
+
+\section{Simulador Físico Aerodinámico Tridimensional en Unity}
+A diferencia de aplicaciones convencionales basadas en interfaces gráficas bidimensionales estáticas, WILDWING implementa un entorno de vuelo 3D interactivo en Unity impulsado por ecuaciones físicas continuas:
+\begin{itemize}
+    \item \textbf{Cálculo de arrastre y sustentación dinámica}: Simulación realista donde la postura del usuario influye directamente en el coeficiente aerodinámico $c_d$, permitiendo conservar inercia en picado y experimentar resistencia al avance durante el planeo o frenado.
+    \item \textbf{Mecánica de pérdida de sustentación (\textit{Stall})}: Si el usuario no aletea y la velocidad cae por debajo de $\SI{12}{\meter/\second}$, el ave pierde sustentación y entra en régimen de planeo descendente involuntario, incentivando una interacción corporal activa.
+    \item \textbf{Cámara cinematográfica orbital}: Seguimiento dinámico con interpolación esférica (\textit{slerp}) que enfatiza la sensación de velocidad y alabeo (\textit{banking}) sincronizada con los brazos del usuario.
+\end{itemize}
+
+\section{Filtrado Cinemático Antivibración (Filtro Exponencial / Kalman 1D)}
+Las fluctuaciones de iluminación y el ruido de alta frecuencia en cámaras web convencionales introducen inestabilidad (\textit{jitter}) en la estimación de las coordenadas articulares. Para garantizar una conducción suave y precisa, se aplica un filtro paso bajo exponencial sobre las coordenadas normalizadas de las muñecas:
+\begin{equation}
+    \hat{P}_t = \alpha P_t + (1 - \alpha) \hat{P}_{t-1}, \quad \alpha \in [0.65, 0.85]
+\end{equation}
+donde $\alpha$ equilibra la capacidad de respuesta inmediata ante aleteos rápidos frente al filtrado de ruido durante el planeo sostenido.
+
+\section{Arquitectura Desacoplada Concurrente Multi-Hilo}
+Para asegurar que la tasa de refresco del simulador permanezca en $\ge 60$ FPS y el procesamiento de imagen en $\ge 30$ FPS sin cuellos de botella:
+\begin{itemize}
+    \item El hilo de captura y análisis en Python opera con un búfer circular de tamaño unitario, descartando fotogramas antiguos para minimizar el retardo perceptivo (\textit{glass-to-glass latency} $< \SI{35}{\milli\second}$).
+    \item En Unity, la recepción por socket UDP se aloja en un hilo de ejecución secundario independiente (\textit{worker thread}), inyectando los datos de forma atómica en el ciclo \texttt{FixedUpdate}.
+\end{itemize}
+
+\section{Asistente de Calibración Corporal y Feedback Multimodal}
+Se incluye una fase de verificación postural previa que proyecta un contorno guía en el HUD de OpenCV, indicando mediante código cromático (verde/rojo) si el usuario se sitúa a la distancia focal adecuada respecto a la cámara antes de habilitar el teclado gestual de seguridad.

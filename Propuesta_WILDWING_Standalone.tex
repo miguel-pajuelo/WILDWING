@@ -1,0 +1,211 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+%% es-noshorthands desactiva los atajos conflictivos de babel (< y >) para evitar colisiones con TikZ
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[a4paper,top=1.6cm,bottom=1.6cm,left=1.7cm,right=1.7cm]{geometry}
+\usepackage{mathtools, amssymb}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows,shapes,fit,calc,babel}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,citecolor=teal!70!black,urlcolor=cyan!70!black]{hyperref}
+
+%% Desactivación de caracteres activos de babel para TikZ
+\shorthandoff{<>}
+
+%% Ajuste compacto de espaciados para ajuste estricto a 2 páginas
+\setlist{itemsep=1.5pt, topsep=2pt, parsep=0pt, partopsep=0pt}
+\titlespacing*{\section}{0pt}{7pt plus 1pt minus 1pt}{3pt plus 1pt minus 1pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{2pt plus 1pt minus 1pt}
+
+%% Encabezado y pie de página
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textbf{ICAI Comillas} --- 3º Grado en Ingeniería Matemática (Visión por Ordenador I)}
+\fancyhead[R]{\footnotesize\textbf{Propuesta de Proyecto: WILDWING}}
+\fancyfoot[L]{\footnotesize Autores: Jorge Ois y Miguel Pajuelo (Grupo B)}
+\fancyfoot[R]{\footnotesize Página \thepage\ de 2}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\definecolor{icaiBlue}{RGB}{0, 43, 91}
+\titleformat{\section}{\normalfont\normalsize\bfseries\color{icaiBlue}}{\thesection.}{0.5em}{}[\vspace{-2pt}\titlerule]
+\titleformat{\subsection}{\normalfont\small\bfseries\color{black!85}}{\thesubsection.}{0.4em}{}
+
+\begin{document}
+
+%% ====================================================================
+%% CABECERA DEL DOCUMENTO (PÁGINA 1)
+%% ====================================================================
+\begin{center}
+    {\large\textbf{\color{icaiBlue} PROPUESTA DE PROYECTO: WILDWING}}\\[2pt]
+    {\small\textbf{Simulador de Vuelo de Pájaro Controlado por Gestos en Unity con Visión por Computador}}\\[4pt]
+    \footnotesize
+    \textbf{Autores:} Jorge Ois (\texttt{202312357@alu.comillas.edu}) y Miguel Pajuelo (\texttt{202404298@alu.comillas.edu})\\
+    \textbf{Asignatura:} Visión por Ordenador I \quad $\vert$ \quad \textbf{Grupo:} 3º Ing. Matemática (Grupo B) \quad $\vert$ \quad \textbf{Tutor:} Luis Arias\\
+    \textbf{Fecha de Entrega de Propuesta:} 16 de noviembre de 2026 \quad $\vert$ \quad \textbf{Repositorio:} \url{https://github.com/Usuario/WILDWING}
+\end{center}
+\vspace{-6pt}
+\hrule height 0.8pt
+\vspace{4pt}
+
+%% --------------------------------------------------------------------
+%% 1. INTRODUCCIÓN Y MOTIVACIÓN
+%% --------------------------------------------------------------------
+\section{Introducción, Motivación y Alcance}
+El proyecto \textbf{WILDWING} consiste en el diseño e implementación de un sistema de interacción persona-ordenador (HCI) biomimético en el que el usuario asume el control del vuelo tridimensional de un ave en un entorno interactivo de Unity mediante movimientos y gestos corporales naturales capturados en tiempo real por una cámara web estándar (RGB), sin intermediación de periféricos físicos tradicionales.
+
+El flujo integral del sistema comprende: calibración previa de la lente, un sistema de autenticación de seguridad por gestos numéricos manuales con memoria de secuencia, seguimiento corporal continuo (\textit{tracker} de muñecas, hombros y torso), clasificación cinemática de maniobras de vuelo aviar y transmisión continua por socket UDP hacia el motor gráfico y físico de Unity a baja latencia.
+
+%% --------------------------------------------------------------------
+%% 2. CALIBRACIÓN DE LA CÁMARA
+%% --------------------------------------------------------------------
+\section{Módulo de Calibración de la Cámara (Offline)}
+Para garantizar fidelidad métrica y compensar la distorsión óptica de la lente de la webcam, se realizará una calibración geométrica \textit{offline} basada en el método de Zhang mediante un patrón de tablero de ajedrez ($9 \times 6$ esquinas internas, espaciado $s = \SI{25}{\milli\meter}$):
+\begin{itemize}
+    \item \textbf{Adquisición y esquinas subpíxel}: Captura de más de 20 perspectivas del patrón. Detección con \texttt{cv2.findChessboardCorners} y refinamiento a precisión subpíxel mediante \texttt{cv2.cornerSubPix}.
+    \item \textbf{Estimación paramétrica}: Cálculo de la matriz intrínseca $\mathbf{K}$ (distancias focales $f_x, f_y$ y punto principal $c_x, c_y$) y el vector de coeficientes de distorsión radial ($k_1, k_2, k_3$) y tangencial ($p_1, p_2$) usando el modelo estenopeico:
+    \begin{equation}
+        s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = \begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix} [\mathbf{R} \mid \mathbf{t}] \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}, \qquad \text{Criterio de aceptación: } \text{RMS} < 0.5\text{ px}.
+    \end{equation}
+    \item \textbf{Corrección en tiempo real}: Precomputación de mapas con \texttt{cv2.initUndistortRectifyMap} y aplicación mediante interpolación bilineal con \texttt{cv2.remap} ($< \SI{1.5}{\milli\second}$ por fotograma), sin degradar la tasa de refresco global.
+\end{itemize}
+
+%% --------------------------------------------------------------------
+%% 3. SISTEMA DE SEGURIDAD
+%% --------------------------------------------------------------------
+\section{Sistema de Seguridad: Autenticación por Secuencia de Dígitos Gestuales}
+El sistema incorpora una puerta de acceso condicional (\textit{gatekeeper}) que exige la introducción satisfactoria de un código PIN de 4 patrones visuales consecutivos basados en el número de dedos extendidos en la mano ($0 \le d \le 5$).
+
+\subsection{Detección de Patrones mediante Visión Clásica}
+El procesamiento se apoya en técnicas fundamentales de visión clásica:
+\begin{enumerate}
+    \item \textbf{Segmentación en HSV/YCrCb}: Aislamiento de la región epidérmica mediante doble filtrado en rango cromático, seguido de apertura y cierre morfológico (kernel elíptico $5 \times 5$) para suprimir ruido impulsional y rellenar la palma.
+    \item \textbf{Contornos y Envolvente Convexa}: Detección del contorno palmar mayor $\mathcal{C}$ (\texttt{cv2.findContours}). Cómputo de su envolvente convexa $\mathcal{H}(\mathcal{C})$ y de los defectos de convexidad $\{ (s_i, e_i, d_i) \}$ con \texttt{cv2.convexityDefects}.
+    \item \textbf{Cálculo angular interdigital}: Para cada defecto de convexidad se aplica el teorema del coseno entre los vectores que unen el punto más profundo $d_i$ con el inicio $s_i$ y fin $e_i$. Se clasifica como valle interdigital si $\gamma_i < \ang{90}$ y la profundidad supera el umbral prefijado, determinando el dígito mostrado como $d = \text{defectos} + 1$.
+    \item \textbf{Verificación robusta}: Se complementará opcionalmente con los landmarks articulares de MediaPipe Hands (comprobando posición relativa de los puntos distales de las falanges respecto a sus articulaciones MCP/PIP).
+\end{enumerate}
+
+\subsection{Decodificador de Secuencia y Lógica de Estados Finitos (FSM)}
+Un autómata de estados finitos gestiona la memoria de la clave:
+\begin{itemize}
+    \item \textbf{Filtro de estabilidad temporal}: El dígito detectado debe permanecer invariante durante $N = 15$ fotogramas consecutivos ($\sim \SI{0.5}{\second}$) para registrarse en el buffer, evitando lecturas espurias debidas a transiciones de movimiento.
+    \item \textbf{Memoria de clave}: Almacena secuencias de hasta 4 dígitos (p. ej., PIN por defecto: $[3, 1, 4, 2]$).
+    \item \textbf{Lógica de reset}: Ante una clave incorrecta al cuarto dígito o si transcurren más de $\SI{5.0}{\second}$ de inactividad (\textit{timeout}), el autómata resetea el buffer a cero y muestra un aviso visual en rojo en el HUD.
+    \item \textbf{Desbloqueo}: Al validar con éxito la secuencia, el sistema desbloquea el flujo y transfiere el control al \textit{Tracker}.
+\end{itemize}
+
+%% ====================================================================
+%% PÁGINA 2
+%% ====================================================================
+\clearpage
+
+%% --------------------------------------------------------------------
+%% 4. SISTEMA PROPUESTO
+%% --------------------------------------------------------------------
+\section{Sistema Propuesto: Tracker y Control de Vuelo WILDWING}
+Superada la autenticación, se activa el \textbf{Tracker}, que proyecta un \textit{bounding box} adaptativo sobre la región de interés (ROI) corporal del usuario y rastrea las coordenadas normalizadas de hombros ($S_L, S_R$), codos ($E_L, E_R$) y muñecas ($W_L, W_R$).
+
+Las posturas corporales se mapean de forma unívoca a la estructura de control \texttt{BirdInput} y al script \texttt{BirdController.cs} de Unity:
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \begin{tabularx}{\textwidth}{l p{4.2cm} p{4.3cm} X}
+        \toprule
+        \textbf{Comando} & \textbf{Gesto del Usuario} & \textbf{Criterio Algorítmico (Python)} & \textbf{Efecto en Unity (\texttt{BirdInput})} \\
+        \midrule
+        \textbf{Aleteo} & Oscilación de brazos arriba-abajo & $\Delta y_W / \Delta t < -v_{\text{th}}$ cruzando el eje horizontal de hombros & \texttt{Flap = true} (evento). Impulso ascendente y avance hacia delante. \\
+        \addlinespace
+        \textbf{Picado} & Brazos pegados al torso / sobre el pecho & Distancia inter-muñecas $\|W_L - W_R\| < \delta_{\text{tuck}}$ & \texttt{Dive = 1.0}. Morro a $-\ang{45}$, drag mínimo, gravedad $\times 3$. \\
+        \addlinespace
+        \textbf{Giro} & Desnivel de muñecas (subir una sobre otra) & $\theta_{\text{bank}} = \arctan\left(\frac{y_{W_R} - y_{W_L}}{x_{W_R} - x_{W_L}}\right)$ & \texttt{Turn} $\in [-1, 1]$. Alabeo del modelo 3D y viraje a $\ang{90}/\text{s}$. \\
+        \addlinespace
+        \textbf{Frenado} & Mostrar ambas palmas abiertas al frente & Orientación palmar normal a la cámara con dedos extendidos & \texttt{Brake = 1.0}. Morro a $+\ang{75}$, freno aerodinámico ($\SI{28}{\meter/\second\squared}$). \\
+        \addlinespace
+        \textbf{Planeo} & Brazos extendidos a media altura estables & Derivada vertical $\approx 0$ y envergadura abierta & \texttt{Forward = 1.0}. Arrastre mínimo, conservación de inercia. \\
+        \bottomrule
+    \end{tabularx}
+    \vspace{-4pt}
+    \caption{Relación cinemática entre gestos corporales y parámetros de vuelo en Unity.}
+    \label{tab:gestos}
+\end{table}
+
+\vspace{-6pt}
+
+%% --------------------------------------------------------------------
+%% 5. ARQUITECTURA Y DIAGRAMA DE BLOQUES
+%% --------------------------------------------------------------------
+\section{Arquitectura Global, Comunicación UDP y Salida de Vídeo}
+Para desacoplar el procesamiento intensivo de imagen del motor gráfico, se establece una conexión mediante un socket UDP en \texttt{127.0.0.1:5005}. Python serializa las variables cinemáticas en un paquete JSON compacto recibido de forma asíncrona por un componente \texttt{UdpBirdInputSource} en Unity. La salida visual se monitoriza con OpenCV, superponiendo el ROI, el esqueleto, las maniobras activas y la \textbf{tasa de refresco (FPS) incrustada} en el vídeo.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{
+    \begin{tikzpicture}[
+        node distance=0.8cm and 0.7cm,
+        block/.style={draw=icaiBlue, fill=blue!5, thick, rounded corners=3pt, align=center, font=\scriptsize, minimum height=0.75cm, minimum width=2.4cm},
+        secblock/.style={draw=orange!80!black, fill=orange!10, thick, rounded corners=3pt, align=center, font=\scriptsize, minimum height=0.75cm, minimum width=2.6cm},
+        unityblock/.style={draw=green!60!black, fill=green!10, thick, rounded corners=3pt, align=center, font=\scriptsize, minimum height=0.75cm, minimum width=2.3cm},
+        line/.style={draw=icaiBlue, thick, ->}
+    ]
+        %% Fila Superior (Adquisición, Calibración y Seguridad)
+        \node[block, fill=gray!15] (cam) at (0, 1.4) {Cámara Web\\(RGB 720p)};
+        \node[block, fill=purple!10] (calib) at (3.3, 2.5) {Calibración Offline\\Tablero $9 \times 6 \to \mathbf{K}, \mathbf{D}$};
+        \node[block] (undist) at (3.3, 1.4) {Desdistorsión en Vivo\\\texttt{cv2.remap}};
+        \node[secblock] (sec_pat) at (7.3, 1.4) {Seguridad: Dedos\\HSV + Convex Hull};
+        \node[secblock] (sec_fsm) at (11.4, 1.4) {Decodificador FSM\\4 Dígitos + Reset};
+
+        %% Fila Inferior (Tracker, Cinemática, Comunicación y Salida)
+        \node[block, fill=red!5] (hud) at (0, 0) {Salida Vídeo OpenCV\\HUD + BBox + FPS};
+        \node[block] (track) at (3.3, 0) {Tracker Corporal\\Bounding Box ROI};
+        \node[block] (gest) at (7.3, 0) {Cinemática Vuelo\\Flap, Dive, Turn, Brake};
+        \node[block, fill=cyan!10] (udp) at (11.4, 0) {Socket UDP\\127.0.0.1:5005};
+        \node[unityblock] (unity) at (14.6, 0) {Unity 3D Engine\\\texttt{BirdController.cs}};
+
+        %% Conexiones ortogonales limpias (sin cruces ni solapamientos)
+        \draw[line, dashed] (calib) -- (undist);
+        \draw[line] (cam) -- (undist);
+        \draw[line] (undist) -- (sec_pat);
+        \draw[line] (sec_pat) -- (sec_fsm);
+        \draw[line] (sec_fsm.south) -- ++(0,-0.3) -| node[pos=0.25, above, font=\tiny] {Desbloqueo} (gest.north);
+        \draw[line] (undist) -- (track);
+        \draw[line] (track) -- (hud);
+        \draw[line] (track) -- (gest);
+        \draw[line] (gest) -- (udp);
+        \draw[line] (udp) -- (unity);
+    \end{tikzpicture}
+    }
+    \vspace{-4pt}
+    \caption{Diagrama de bloques modular de la arquitectura hardware/software de WILDWING.}
+    \label{fig:diagrama_bloques}
+\end{figure}
+
+\vspace{-8pt}
+
+%% --------------------------------------------------------------------
+%% 6. AMPLIACIONES Y CRONOGRAMA
+%% --------------------------------------------------------------------
+\section{Ampliaciones, Cronograma y Entregables (Grupo B)}
+\begin{itemize}[leftmargin=12pt]
+    \item \textbf{Ampliaciones}: Simulación aerodinámica continua en Unity (sustentación, arrastre cuadrático y caída por pérdida o \textit{stall} a $<12\text{ m/s}$), filtrado temporal exponencial ($\alpha = 0.75$) en coordenadas de muñecas contra ruido de cámara y cámara orbital elástica.
+    \item \textbf{Cronograma de entregas}: Inicio (13 nov) $\to$ \textbf{Propuesta formal en Moodle (16 nov)} $\to$ Aprobación docente presencial con Luis Arias (20 nov) $\to$ Calibración y seguridad (24 nov) $\to$ Tracker y UDP Unity (28 nov) $\to$ Ensayos de FPS y grabación de demo (2 dic) $\to$ \textbf{Entrega final y defensa (4 dic)}.
+\end{itemize}
+
+\vspace{-4pt}
+
+\begin{thebibliography}{3}
+\small
+\setlength{\itemsep}{-2pt}
+\bibitem{zhang2000} Z. Zhang, ``A flexible new technique for camera calibration,'' \emph{IEEE TPAMI}, vol. 22, no. 11, 2000.
+\bibitem{bradski2000} G. Bradski, ``The OpenCV Library,'' \emph{Dr. Dobb's Journal}, 2000.
+\bibitem{lugaresi2019} C. Lugaresi et al., ``MediaPipe: A Framework for Building Perception Pipelines,'' in \emph{CVPR Workshops}, 2019.
+\end{thebibliography}
+
+\end{document}

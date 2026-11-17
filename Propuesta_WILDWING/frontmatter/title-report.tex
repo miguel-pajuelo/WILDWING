@@ -1,0 +1,73 @@
+\begin{titlepage}
+
+\begin{center}
+
+\bigskip
+\bigskip
+
+%% Print author details
+{\makeatletter
+\begin{tabular}{c}
+    \textbf{3º Grado en Ingeniería Matemática --- Grupo B} \\\midrule
+    Visión por Ordenador I --- Curso 2026/27 \\
+    \textbf{Autores:} \\
+    Jorge Ois (\texttt{202312357@alu.comillas.edu}) \\
+    Miguel Pajuelo (\texttt{202404298@alu.comillas.edu})
+\end{tabular}
+\makeatother}
+
+\bigskip
+\bigskip
+\vspace{8mm}
+
+%% Print the title
+{\makeatletter
+\largetitlestyle\fontsize{38}{44}\selectfont\@title
+\makeatother}
+
+\bigskip
+\vspace{4mm}
+
+%% Print the subtitle
+{\makeatletter
+\ifdefvoid{\@subtitle}{}{\titlestyle\fontsize{18}{22}\selectfont\@subtitle}
+\makeatother}
+
+\vfill
+
+%% Professors table
+\begin{tabular}{ll}
+    \toprule
+    \textbf{Profesor de Laboratorio (Tutor Grupo B)} & \textbf{Email} \\
+    \midrule
+    \textbf{Luis Arias} & \texttt{learias@comillas.edu} \\
+    \midrule
+    \textbf{Equipo Docente Visión por Ordenador I} & \textbf{Email} \\
+    \midrule
+    Jaime Boal Martín-Larrauri & \texttt{jboal@comillas.edu} \\
+    Lionel Güitta & \texttt{lglopez@comillas.edu} \\
+    Daniel Pinilla & \texttt{dpinilla@comillas.edu} \\
+    José María Bengochea & \texttt{jmbengochea@comillas.edu} \\ 
+    Mario Triviño & \texttt{mtrivino@comillas.edu} \\
+    \bottomrule
+\end{tabular}
+
+\bigskip
+\bigskip
+
+\begin{tabular}{p{25mm}p{10.5cm}}
+    \textbf{Proyecto:} & WILDWING --- Sistema biomimético de control de vuelo en Unity mediante visión por computador y reconocimiento de gestos corporales en Python. \\
+    \textbf{Entrega:} & Propuesta de Proyecto --- Grupo B (16 de noviembre de 2026) \\
+\end{tabular}
+\vspace{12mm}
+
+\end{center}
+
+%% Insert the Comillas logo at the bottom
+\begin{tikzpicture}[remember picture, overlay]
+    \node[above=12mm] at (current page.south) {%
+        \includegraphics[scale=0.15]{figures/logo-color}
+    };
+\end{tikzpicture}
+
+\end{titlepage}

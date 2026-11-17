@@ -1,0 +1,40 @@
+\chapter{Planificación, Cronograma y Entregables}
+\label{chapter:planificacion}
+
+\section{Cronograma de Hitos y Fechas Oficiales}
+El desarrollo del proyecto se estructura en estricta conformidad con el calendario oficial establecido en la asignatura de Visión por Ordenador I para el \textbf{Grupo B} (tutorizado por el profesor Luis Arias):
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabularx}{\textwidth}{l p{7.5cm} X}
+        \toprule
+        \textbf{Hito} & \textbf{Descripción y Objetivos} & \textbf{Fecha Límite} \\
+        \midrule
+        \textbf{Hito 1} & Inicio del proyecto y definición del alcance. Primer commit en GitHub con captura de cámara en tiempo real (\texttt{test.py}). & 13 de noviembre \\
+        \addlinespace
+        \textbf{Hito 2} & \textbf{Entrega en Moodle de la propuesta de proyecto formal} (documento actual detallando arquitectura, módulos y metodología). & 16 de noviembre \\
+        \addlinespace
+        \textbf{Hito 3} & Revisión presencial y aprobación oficial de los contenidos con el profesor Luis Arias. & 20 de noviembre \\
+        \addlinespace
+        \textbf{Hito 4} & Implementación del módulo de calibración offline (cálculo de $\mathbf{K}, \mathbf{D}$, RMS) y sistema de seguridad por dígitos gestuales. & 24 de noviembre \\
+        \addlinespace
+        \textbf{Hito 5} & Desarrollo del Tracker corporal, clasificador de cinemática de vuelo y enlace UDP con Unity C\# (\texttt{UdpBirdInputSource}). & 28 de noviembre \\
+        \addlinespace
+        \textbf{Hito 6} & Pruebas de integración, optimización de FPS en tiempo real, grabación del vídeo demostrativo con telemetría incrustada y redacción del informe final. & 2 de diciembre \\
+        \addlinespace
+        \textbf{Hito 7} & \textbf{Entrega final en Moodle y defensa del proyecto} (código en repositorio público de GitHub, vídeo y póster/informe de 5 páginas). & 4 de diciembre \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Cronograma de ejecución y fechas clave de entrega del laboratorio.}
+    \label{table:cronograma}
+\end{table}
+
+\section{Desglose de Tareas de Implementación}
+Para optimizar el flujo de trabajo, las responsabilidades técnicas se estructuran en los siguientes paquetes de trabajo (WPs):
+\begin{enumerate}
+    \item \textbf{WP1: Calibración y Adquisición Óptica}: Calibración de la cámara mediante tablero $9 \times 6$, cálculo de error RMS y optimización de remap en tiempo real con OpenCV.
+    \item \textbf{WP2: Módulo de Seguridad y Autenticación}: Algoritmo clásico de detección de dedos (segmentación de piel en HSV, contornos y defectos de convexidad) y máquina de estados FSM para el código PIN de 4 dígitos.
+    \item \textbf{WP3: Tracker y Cinemática de Vuelo}: Seguimiento corporal de extremidades, cálculo de velocidades de aleteo, ángulos de banqueo lateral y detección de palmas frontales.
+    \item \textbf{WP4: Integración en Unity y Comunicación IPC}: Socket UDP asíncrono, clase \texttt{UdpBirdInputSource} y afinación de los parámetros físicos de vuelo en \texttt{BirdController.cs}.
+    \item \textbf{WP5: Validación, Informe y Material Audiovisual}: Creación del HUD en tiempo real con FPS incrustados, edición del vídeo explicativo con póster/brochure y memoria final de 5 páginas.
+\end{enumerate}

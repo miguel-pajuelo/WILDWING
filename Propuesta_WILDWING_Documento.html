@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Propuesta de Proyecto - WILDWING (2 Páginas) | Visión por Ordenador I (ICAI)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm 16mm 15mm 16mm;
+  }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+    color: #1a1a1a;
+    background: #eef2f6;
+    margin: 0;
+    padding: 20px;
+    font-size: 13px;
+  }
+  .page {
+    background: #fff;
+    max-width: 820px;
+    min-height: 1120px;
+    margin: 0 auto 25px auto;
+    padding: 35px 42px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.07);
+    box-sizing: border-box;
+    position: relative;
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .page { 
+      box-shadow: none; 
+      margin: 0; 
+      padding: 0; 
+      max-width: 100%; 
+      min-height: auto;
+      page-break-after: always; 
+      height: 100%;
+    }
+    .no-print { display: none !important; }
+  }
+  .doc-header {
+    border-bottom: 2px solid #002b5b;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  .doc-header .left {
+    font-size: 11.5px;
+    color: #444;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+  }
+  .doc-header .right {
+    font-size: 11.5px;
+    color: #002b5b;
+    font-weight: bold;
+    text-align: right;
+  }
+  .title-block {
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .title-block h1 {
+    color: #002b5b;
+    font-size: 20px;
+    margin: 0 0 3px 0;
+    letter-spacing: 0.5px;
+  }
+  .title-block .subtitle {
+    color: #333;
+    font-size: 13.5px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .title-block .meta {
+    font-size: 11.5px;
+    color: #555;
+    line-height: 1.4;
+  }
+  .title-block .meta strong { color: #002b5b; }
+  .divider {
+    height: 1px;
+    background: #ccc;
+    margin: 10px 0 14px 0;
+  }
+  h2 {
+    color: #002b5b;
+    font-size: 14.5px;
+    margin: 12px 0 5px 0;
+    border-bottom: 1px solid #002b5b;
+    padding-bottom: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  h3 {
+    color: #222;
+    font-size: 12.5px;
+    margin: 8px 0 3px 0;
+    font-weight: bold;
+  }
+  p {
+    margin: 4px 0 6px 0;
+    text-align: justify;
+  }
+  ul, ol {
+    margin: 4px 0 6px 0;
+    padding-left: 20px;
+  }
+  li {
+    margin-bottom: 2.5px;
+    text-align: justify;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 11px;
+  }
+  th, td {
+    border: 1px solid #bbb;
+    padding: 5px 7px;
+    text-align: left;
+  }
+  th {
+    background-color: #002b5b;
+    color: white;
+    font-weight: 600;
+  }
+  tr:nth-child(even) {
+    background-color: #f7f9fb;
+  }
+  .footer-note {
+    position: absolute;
+    bottom: 18px;
+    left: 42px;
+    right: 42px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #666;
+    border-top: 1px solid #e0e0e0;
+    padding-top: 4px;
+  }
+  @media print {
+    .footer-note { position: fixed; bottom: 8mm; left: 16mm; right: 16mm; }
+  }
+  .diagram-flow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin: 8px 0;
+    font-size: 10.5px;
+  }
+  .diagram-flow .box {
+    background: #fff;
+    border: 1.5px solid #002b5b;
+    border-radius: 3px;
+    padding: 5px 7px;
+    text-align: center;
+    font-weight: 600;
+    color: #002b5b;
+    flex: 1;
+    margin: 0 3px;
+  }
+  .diagram-flow .box.sec {
+    border-color: #d97706;
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .diagram-flow .box.unity {
+    border-color: #16a34a;
+    background: #dcfce7;
+    color: #166534;
+  }
+  .diagram-flow .arrow {
+    font-weight: bold;
+    color: #002b5b;
+    font-size: 12px;
+  }
+  .btn-print {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    background: #002b5b;
+    color: #fff;
+    padding: 12px 22px;
+    border-radius: 30px;
+    font-weight: bold;
+    font-size: 13.5px;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+    z-index: 1000;
+  }
+  .btn-print:hover { background: #17a2b8; }
+  code {
+    background: #eef2f6;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+  }
+</style>
+</head>
+<body>
+
+<button class="btn-print no-print" onclick="window.print()">🖨️ Imprimir / Guardar en PDF (2 Páginas)</button>
+
+<!-- ========================================== -->
+<!-- PÁGINA 1 -->
+<!-- ========================================== -->
+<div class="page">
+  <div class="doc-header">
+    <div class="left">Universidad Pontificia Comillas | ICAI — Visión por Ordenador I</div>
+    <div class="right">Propuesta de Proyecto — Convocatoria 2026/27</div>
+  </div>
+
+  <div class="title-block">
+    <h1>PROPUESTA DE PROYECTO: WILDWING</h1>
+    <div class="subtitle">Simulador de Vuelo de Pájaro Controlado por Gestos en Unity con Visión por Computador</div>
+    <div class="meta">
+      <strong>Autores:</strong> Jorge Ois (<code>202312357@alu.comillas.edu</code>) y Miguel Pajuelo (<code>202404298@alu.comillas.edu</code>)<br>
+      <strong>Grupo:</strong> 3º Grado en Ingeniería Matemática (Grupo B) &nbsp;|&nbsp; <strong>Tutor de Laboratorio:</strong> Luis Arias<br>
+      <strong>Fecha de Entrega de Propuesta:</strong> 16 de noviembre de 2026 &nbsp;|&nbsp; <strong>Repositorio:</strong> WILDWING (GitHub Público)
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <h2>1. Introducción, Motivación y Alcance</h2>
+  <p>
+    El proyecto <strong>WILDWING</strong> consiste en el diseño e implementación de un sistema de interacción biomimética persona-ordenador (HCI) en el que el usuario controla el vuelo tridimensional de un ave en un entorno interactivo en Unity utilizando exclusivamente sus brazos y manos como alas, capturados en tiempo real mediante una cámara web estándar (RGB), eliminando periféricos físicos convencionales.
+  </p>
+  <p>
+    El sistema se articula en una arquitectura desacoplada que cubre todos los requisitos del laboratorio: calibración previa de cámara, un módulo de seguridad con autenticación gestual numérica y memoria secuencial, seguimiento espacial continuo (<em>tracker</em> corporal de extremidades), reconocimiento cinemático de maniobras aviares y comunicación mediante sockets UDP hacia el motor físico de Unity.
+  </p>
+
+  <h2>2. Módulo de Calibración de la Cámara (Offline)</h2>
+  <p>
+    Para eliminar la distorsión óptica y proyectiva de la lente y asegurar la correspondencia métrica en el espacio 3D, se realizará una calibración geométrica previa según el método de Zhang utilizando un tablero de ajedrez calibrado de $9 \times 6$ esquinas internas ($s = 25\text{ mm}$):
+  </p>
+  <ul>
+    <li><strong>Extracción subpíxel:</strong> Captura de más de 20 perspectivas del patrón. Detección inicial de esquinas mediante <code>cv2.findChessboardCorners</code> y refinamiento de alta precisión con <code>cv2.cornerSubPix</code>.</li>
+    <li><strong>Estimación paramétrica:</strong> Estimación de la matriz intrínseca $\mathbf{K}$ (focales $f_x, f_y$ y centro óptico $c_x, c_y$) y los coeficientes de distorsión radial ($k_1, k_2, k_3$) y tangencial ($p_1, p_2$) bajo el modelo estenopeico. Se fija como criterio de calidad un <strong>error cuadrático de reproyección $\text{RMS} < 0.5\text{ píxeles}$</strong>.</li>
+    <li><strong>Corrección en tiempo real:</strong> Precomputación de mapas bilineales con <code>cv2.initUndistortRectifyMap</code> y aplicación frame a frame mediante <code>cv2.remap</code> ($<1.5\text{ ms/frame}$), sin penalizar la tasa de refresco global.</li>
+  </ul>
+
+  <h2>3. Sistema de Seguridad: Autenticación por Secuencia Gestual</h2>
+  <p>
+    Como control de acceso condicional (<em>gatekeeper</em>) previo a la simulación, la persona usuaria debe identificarse mediante la introducción de una clave PIN de 4 dígitos consecutivos ($0 \le d \le 5$) expresados con los dedos levantados de la mano.
+  </p>
+  <h3>3.1. Detección de Patrones mediante Visión Clásica</h3>
+  <ul>
+    <li><strong>Segmentación por color:</strong> Conversión del fotograma al espacio de color HSV y YCrCb para aislar los tonos epidérmicos frente a variaciones de brillo, complementado con operaciones morfológicas de apertura y cierre (kernel elíptico $5 \times 5$).</li>
+    <li><strong>Contornos y Envolvente Convexa:</strong> Extracción del contorno palmar mayor $\mathcal{C}$ con <code>cv2.findContours</code>, cómputo de su envolvente convexa $\mathcal{H}(\mathcal{C})$ y de sus defectos de convexidad $\{ (s_i, e_i, d_i) \}$ mediante <code>cv2.convexityDefects</code>.</li>
+    <li><strong>Conteo interdigital:</strong> Aplicación del teorema del coseno en cada defecto para calcular el ángulo interdigital $\gamma_i$. Se valida como separación entre dedos si $\gamma_i < 90^\circ$ y su profundidad supera el umbral prefijado, determinando el número de dedos como $d = \text{defectos} + 1$.</li>
+    <li><strong>Respaldo:</strong> Se complementa con landmarks de MediaPipe Hands para verificar la posición de las puntas falángicas respecto a las articulaciones interfalángicas proximales (PIP).</li>
+  </ul>
+  <h3>3.2. Decodificador de Secuencia y Lógica de Estados Finitos (FSM)</h3>
+  <ul>
+    <li><strong>Filtro de estabilidad temporal:</strong> Cada dígito debe mantenerse constante durante al menos $N = 15$ fotogramas sucesivos ($\sim 0.5\text{ s}$) para ser aceptado en el buffer, evitando falsos positivos por movimientos transitorios.</li>
+    <li><strong>Secuencia de 4 dígitos:</strong> Buffer secuencial con verificación de clave predeterminada (por defecto $[3, 1, 4, 2]$).</li>
+    <li><strong>Reset automático:</strong> Ante un cuarto dígito erróneo o tras un periodo de inactividad superior a $5.0\text{ s}$ (<em>timeout</em>), el autómata resetea el buffer y muestra un indicador de alarma visual en rojo en el HUD.</li>
+    <li><strong>Desbloqueo:</strong> Al validar la clave completa, se abre el acceso y se transfiere el flujo inmediatamente al <em>Tracker</em> de Vuelo.</li>
+  </ul>
+
+  <div class="footer-note">
+    <span>WILDWING — Propuesta de Proyecto | Jorge Ois y Miguel Pajuelo (Grupo B)</span>
+    <span>Página 1 de 2</span>
+  </div>
+</div>
+
+<!-- ========================================== -->
+<!-- PÁGINA 2 -->
+<!-- ========================================== -->
+<div class="page">
+  <div class="doc-header">
+    <div class="left">Universidad Pontificia Comillas | ICAI — Visión por Ordenador I</div>
+    <div class="right">Propuesta de Proyecto — Convocatoria 2026/27</div>
+  </div>
+
+  <h2>4. Sistema Propuesto: Tracker y Control de Vuelo WILDWING</h2>
+  <p>
+    Tras el desbloqueo, el <strong>Tracker</strong> monitoriza de forma continua el torso y las extremidades del usuario, proyectando un <em>bounding box</em> dinámico sobre la región de interés (ROI) y extrayendo las posiciones normalizadas de muñecas ($W_L, W_R$), codos ($E_L, E_R$) y hombros ($S_L, S_R$).
+  </p>
+  <p>
+    Las posturas y derivadas temporales del movimiento se traducen directamente a la estructura <code>BirdInput</code> del controlador de físicas en Unity (<code>BirdController.cs</code>):
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 14%;">Maniobra</th>
+        <th style="width: 28%;">Gesto del Usuario</th>
+        <th style="width: 28%;">Algoritmo Cinemático (Python)</th>
+        <th style="width: 30%;">Respuesta Física en Unity (<code>BirdInput</code>)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Aleteo</strong></td>
+        <td>Oscilación vertical de brazos arriba-abajo</td>
+        <td>$\Delta y_W / \Delta t < -v_{\text{th}}$ cruzando el eje horizontal de hombros</td>
+        <td><code>Flap = true</code> (evento). Empuje frontal y sustentación hacia arriba (morro a $+40^\circ$).</td>
+      </tr>
+      <tr>
+        <td><strong>Picado</strong></td>
+        <td>Brazos pegados al torso / sobre el pecho</td>
+        <td>Distancia inter-muñecas $\|W_L - W_R\| < \delta_{\text{tuck}}$</td>
+        <td><code>Dive = 1.0</code>. Morro a $-45^\circ$, arrastre mínimo y aceleración gravitatoria $\times 3$.</td>
+      </tr>
+      <tr>
+        <td><strong>Giro</strong></td>
+        <td>Desnivel de muñecas (subir una sobre otra)</td>
+        <td>Ángulo de inclinación $\theta = \arctan\left(\frac{y_{W_R} - y_{W_L}}{x_{W_R} - x_{W_L}}\right)$</td>
+        <td><code>Turn</code> $\in [-1, 1]$. Alabeo del modelo 3D y viraje a $90^\circ/\text{s}$.</td>
+      </tr>
+      <tr>
+        <td><strong>Frenado</strong></td>
+        <td>Mostrar ambas palmas abiertas al frente</td>
+        <td>Vector normal palmar frontal con dedos estirados</td>
+        <td><code>Brake = 1.0</code>. Morro a $+75^\circ$, freno aerodinámico ($28\text{ m/s}^2$).</td>
+      </tr>
+      <tr>
+        <td><strong>Planeo</strong></td>
+        <td>Brazos extendidos a media altura estables</td>
+        <td>Derivada vertical $\approx 0$ y envergadura abierta</td>
+        <td><code>Forward = 1.0</code>. Coeficiente de arrastre mínimo, conservando inercia.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>5. Arquitectura Global, Comunicación UDP y Salida de Vídeo</h2>
+  <p>
+    Para garantizar máxima fluidez y desacoplar la visión por computador del motor gráfico, se establece una conexión mediante un <strong>socket UDP en <code>127.0.0.1:5005</code></strong>. Python serializa el vector de control cinemático en paquetes JSON de baja latencia ($<4\text{ ms}$), consumidos de forma atómica en Unity por el script <code>UdpBirdInputSource</code> (heredero de <code>BirdInputSource</code>). La salida de vídeo se monitoriza en tiempo real mediante OpenCV, integrando un HUD con el bounding box, estado de la seguridad, modo de maniobra activo y la <strong>tasa de refresco instantánea (FPS) incrustada en cada fotograma</strong>.
+  </p>
+
+  <div class="diagram-flow">
+    <div class="box">Webcam RGB (720p)</div>
+    <div class="arrow">➔</div>
+    <div class="box">Calibración & Remap</div>
+    <div class="arrow">➔</div>
+    <div class="box sec">Seguridad: FSM 4 Dígitos</div>
+    <div class="arrow">➔</div>
+    <div class="box">Tracker ROI & Cinemática</div>
+    <div class="arrow">➔</div>
+    <div class="box">Socket UDP:5005</div>
+    <div class="arrow">➔</div>
+    <div class="box unity">Unity: BirdController</div>
+  </div>
+
+  <h2>6. Ampliaciones, Cronograma y Entregables (Grupo B)</h2>
+  <ul>
+    <li><strong>Ampliaciones implementadas:</strong> Simulación física aerodinámica completa en Unity (arrastre cuadrático $F_d \propto v^2$, sustentación dinámica, entrada en pérdida o <em>stall</em> por debajo de $12\text{ m/s}$ con caída a $10\text{ m/s}$), filtrado temporal exponencial antivibración en las muñecas ($\alpha = 0.75$) y cámara orbital elástica sincronizada con el alabeo.</li>
+    <li><strong>Cronograma de entregas (Grupo B - Tutor Luis Arias):</strong>
+      <ul>
+        <li><strong>13 de noviembre:</strong> Inicio del proyecto y primer commit de lectura de cámara en GitHub.</li>
+        <li><strong>16 de noviembre:</strong> <strong>Entrega en Moodle de la Propuesta de Proyecto</strong> (documento de 2 páginas).</li>
+        <li><strong>20 de noviembre:</strong> Aprobación y revisión presencial de contenidos con el profesor Luis Arias.</li>
+        <li><strong>24 de noviembre:</strong> Calibración de cámara (cálculo de RMS) y módulo de seguridad por dígitos gestuales.</li>
+        <li><strong>28 de noviembre:</strong> Integración del Tracker corporal, cinemática de maniobras y enlace UDP con Unity C#.</li>
+        <li><strong>2 de diciembre:</strong> Pruebas de tasa de refresco (FPS), grabación del vídeo demostrativo y redacción del informe.</li>
+        <li><strong>4 de diciembre:</strong> <strong>Entrega final en Moodle y defensa del proyecto</strong> (código público en GitHub, vídeo con FPS e informe).</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h2 style="margin-top: 8px;">Referencias Bibliográficas</h2>
+  <ol style="font-size: 10px; margin: 3px 0; padding-left: 18px; color: #444;">
+    <li>Z. Zhang, "A flexible new technique for camera calibration," <em>IEEE Trans. Pattern Anal. Mach. Intell.</em>, vol. 22, no. 11, pp. 1330–1334, 2000.</li>
+    <li>G. Bradski, "The OpenCV Library," <em>Dr. Dobb's Journal of Software Tools</em>, 2000.</li>
+    <li>C. Lugaresi et al., "MediaPipe: A Framework for Building Perception Pipelines," in <em>CVPR Workshops</em>, 2019.</li>
+  </ol>
+
+  <div class="footer-note">
+    <span>WILDWING — Propuesta de Proyecto | Jorge Ois y Miguel Pajuelo (Grupo B)</span>
+    <span>Página 2 de 2</span>
+  </div>
+</div>
+
+</body>
+</html>

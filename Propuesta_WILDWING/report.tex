@@ -1,0 +1,63 @@
+\documentclass{tudelft-report}
+
+%% Set up the bibliography
+\usepackage[backend=biber,style=numeric,sorting=none]{biblatex}
+\addbibresource{report.bib}
+
+%% Additional packages and commands
+\usepackage{parskip}
+\setlist{itemsep=-2pt} % Reducing white space in lists slightly
+\renewcommand{\deg}{\si{\degree}\xspace} % Use \deg easily, everywhere
+\usepackage{tcolorbox}
+\usetikzlibrary{positioning,automata,arrows,shapes,fit,calc,babel}
+
+%% Desactivación de caracteres activos de babel en TikZ para evitar conflictos con flechas
+\shorthandoff{<>}
+
+%% ----------------------------------------------------------------------
+%%    Begin of document + Frontmatter (Roman page numbering)
+%% ----------------------------------------------------------------------
+
+\begin{document}
+
+\frontmatter
+
+%% Define the main parameters
+\title{\textbf{Propuesta de Proyecto:} \\ WILDWING}
+\subtitle{Simulador de Vuelo Inmersivo de Pájaro con Control Gestual y Visión por Computador}
+\author{Jorge Ois \quad Miguel Pajuelo \\ {\normalsize 3º Grado en Ingeniería Matemática (Grupo B)}}
+
+\subject{Visión por Ordenador I} % Cover only
+\affiliation{Universidad Pontificia Comillas, ICAI} % Cover only
+\coverimage{figures/cover.png} % Aspect ratio of 2:3 (portrait) recommended
+\definecolor{title}{HTML}{ffffff} % Color for cover title
+
+\makecover
+
+\input{frontmatter/title-report}
+
+\tableofcontents
+
+%% ----------------------------------------------------------------------
+%%    Mainmatter (Arabic page numbering)
+%% ----------------------------------------------------------------------
+
+\mainmatter
+
+\input{mainmatter/1_introduccion}
+\input{mainmatter/2_calibracion}
+\input{mainmatter/3_seguridad}
+\input{mainmatter/4_sistema_propuesto}
+\input{mainmatter/5_metodologia}
+\input{mainmatter/6_ampliaciones}
+\input{mainmatter/7_planificacion}
+
+%% Prevent urls running into margins in bibliography
+\setcounter{biburlnumpenalty}{7000}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{7000}
+
+%% Add bibliography
+\printbibliography[heading=bibintoc,title={Referencias Bibliográficas}]
+
+\end{document}

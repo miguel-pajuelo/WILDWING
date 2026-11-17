@@ -1,0 +1,27 @@
+\chapter{Introducción y Motivación}
+\label{chapter:introduccion}
+
+\section{Descripción General del Proyecto}
+El presente proyecto, denominado \textbf{WILDWING}, aborda el diseño e implementación de un sistema interactivo de simulación de vuelo tridimensional controlado íntegramente mediante gestos corporales y manuales capturados en tiempo real a través de una cámara convencional (webcam).
+
+El núcleo de la interacción se fundamenta en la traslación de la biomimética del vuelo aviar al plano del control humano: el usuario asume el rol del ave, gobernando su sustentación, velocidad, maniobrabilidad y frenado mediante movimientos corporales naturales (aleteo, repliegue de brazos, inclinación angular y extensión palmar). 
+
+\section{Motivación y Objetivos}
+Las interfaces tradicionales de usuario (teclados, ratones o mandos analógicos) imponen una barrera artificial de abstracción entre la intención del usuario y la experiencia inmersiva. En contraposición, la visión por computador aplicada a la \textit{Human-Computer Interaction} (HCI) permite desarrollar interfaces tangibles y gestuales libres de dispositivos físicos (\textit{touchless interfaces}).
+
+Los objetivos específicos del proyecto comprenden:
+\begin{enumerate}
+    \item \textbf{Calibración geométrica precisa}: Estimar los parámetros intrínsecos y coeficientes de distorsión de la cámara para garantizar la fidelidad métrica del sistema de visión.
+    \item \textbf{Autenticación visual robusta (Módulo de Seguridad)}: Implementar un sistema de acceso condicional basado en la detección de patrones gestuales (números expresados con los dedos de la mano) y un autómata decodificador de secuencias temporales de hasta 4 patrones consecutivos.
+    \item \textbf{Seguimiento espacial en tiempo real (Tracker)}: Rastrear las extremidades del usuario (manos, muñecas, hombros y torso) delimitando dinámicamente la zona de interés mediante \textit{bounding boxes}.
+    \item \textbf{Reconocimiento cinemático de maniobras de vuelo}: Traducir la postura y dinámica del usuario en cinco acciones de control fundamentales:
+    \begin{itemize}
+        \item \textbf{Aleteo (Flap)} $\to$ Ascenso e impulso cinético vertical y frontal.
+        \item \textbf{Brazos pegados al cuerpo / sobre el pecho (Dive)} $\to$ Vuelo en picado aerodinámico de alta velocidad.
+        \item \textbf{Desnivel de muñecas (Banking / Roll)} $\to$ Alabeo y giro lateral continuo.
+        \item \textbf{Palmas abiertas frontales (Air-Brake)} $\to$ Frenado aerodinámico e incremento de resistencia.
+        \item \textbf{Brazos extendidos estables (Glide)} $\to$ Vuelo de planeo conservando inercia.
+    \end{itemize}
+    \item \textbf{Puente inter-procesos de ultra baja latencia}: Comunicar el subsistema de visión desarrollado en Python con el motor de físicas de Unity desarrollado en C\# mediante sockets UDP en tiempo real.
+    \item \textbf{Retroalimentación visual interactiva}: Superponer en tiempo real la telemetría, el estado del sistema de seguridad, el reconocimiento gestual y la tasa de refresco (FPS) sobre el flujo de vídeo.
+\end{enumerate}

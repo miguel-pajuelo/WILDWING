@@ -1,0 +1,70 @@
+\chapter{Sistema Propuesto: Tracker y Control de Vuelo WILDWING}
+\label{chapter:sistema_propuesto}
+
+\section{Tracker de Extremidades y Región de Interés (ROI)}
+Una vez superada la autenticación, el sistema activa el módulo del \textbf{Tracker}. Este componente localiza de forma continua el cuerpo del usuario y extrae una caja delimitadora (\textit{bounding box}) dinámica sobre la región de interés (ROI), garantizando el seguimiento espacial frente a desplazamientos del usuario.
+
+El tracker utiliza el modelo de estimación de pose en tiempo real \cite{lugaresi2019mediapipe}, monitorizando las coordenadas normalizadas tridimensionales $(x_k, y_k, z_k) \in [0, 1]^3$ de las articulaciones anatómicas clave:
+\begin{itemize}
+    \item Hombros izquierdo y derecho: $S_L, S_R$
+    \item Codos izquierdo y derecho: $E_L, E_R$
+    \item Muñecas izquierda y derecha: $W_L, W_R$
+    \item Puntos clave de las palmas y puntas de los dedos
+\end{itemize}
+
+El Bounding Box global se computa dinámicamente en cada fotograma a partir de la envolvente extrema de los puntos con un margen de holgura $\Delta_{\text{pad}}$:
+\begin{align}
+    u_{\min} &= \min_{k} x_k - \Delta_{\text{pad}}, \quad u_{\max} = \max_{k} x_k + \Delta_{\text{pad}} \\
+    v_{\min} &= \min_{k} y_k - \Delta_{\text{pad}}, \quad v_{\max} = \max_{k} y_k + \Delta_{\text{pad}}
+\end{align}
+
+\section{Cinemática de Gestos y Mapeo al Controlador de Vuelo}
+El núcleo de WILDWING traduce la geometría y derivadas temporales del movimiento humano a las intenciones de vuelo modeladas en la estructura \texttt{BirdInput} de Unity:
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \begin{tabularx}{\textwidth}{l p{5.5cm} p{4.2cm} X}
+        \toprule
+        \textbf{Acción} & \textbf{Gesto del Usuario} & \textbf{Algoritmo Cinemático} & \textbf{Efecto en Unity (\texttt{BirdInput})} \\
+        \midrule
+        \textbf{Aleteo} & Movimiento oscilatorio de brazos arriba-abajo & $\Delta y_W / \Delta t < -v_{\text{th}}$ cruzando el plano de hombros $y_{S}$ & \texttt{Flap = true} (evento). Genera empuje vertical y avance. \\
+        \addlinespace
+        \textbf{Picado} & Brazos pegados al torso o cruzados sobre el pecho & $\|W_L - W_R\| < \delta_{\text{tuck}}$ y distancia al eje sagital reducida & \texttt{Dive = 1.0}. Morro a $-\ang{45}$, drag mínimo, aceleración gravitatoria $\times 3$. \\
+        \addlinespace
+        \textbf{Giro} & Desnivel de muñecas (subir una sobre otra) & $\theta_{\text{bank}} = \arctan\left(\frac{y_{W_R} - y_{W_L}}{x_{W_R} - x_{W_L}}\right)$ & \texttt{Turn} $\in [-1, 1]$. Alabeo del ave y rotación a $\ang{90}/\text{s}$. \\
+        \addlinespace
+        \textbf{Frenado} & Mostrar ambas palmas abiertas frente a la cámara & Vector normal de la palma orientado a la cámara con dedos extendidos & \texttt{Brake = 1.0}. Morro a $+\ang{75}$, freno aerodinámico ($\SI{28}{\meter/\second\squared}$). \\
+        \addlinespace
+        \textbf{Planeo} & Brazos extendidos horizontalmente sin oscilación & $\frac{d y_W}{dt} \approx 0 \wedge \|W_L - W_R\| > \delta_{\text{ext}}$ & \texttt{Forward = 1.0}. Rozamiento mínimo, conserva energía cinética. \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Correspondencia entre gestos corporales, extracción cinemática y variables de control en Unity.}
+    \label{table:gestos_control}
+\end{table}
+
+\section{Integración con la Dinámica Física en Unity}
+En el simulador, el ave se gobierna bajo un modelo de física newtoniana implementado en \texttt{BirdController.cs}. La velocidad resultante no se impone estáticamente, sino que emerge de la integración de fuerzas en cada paso temporal de física (\texttt{FixedUpdate}):
+\begin{equation}
+    \vec{a}_{\text{total}} = \vec{F}_{\text{alas}} + \vec{g}_{\text{efectiva}}(\alpha_{\text{pitch}}) - \vec{F}_{\text{arrastre}}(v)
+\end{equation}
+\begin{itemize}
+    \item \textbf{Arrastre aerodinámico}: Proporcional al cuadrado de la velocidad, $F_{\text{drag}} = c_d \cdot v^2$. El coeficiente $c_d$ varía drásticamente según la postura: picado ($c_d = 0.0013$), planeo ($c_d = 0.0006$), aleteo ($c_d = 0.002$) y frenado ($c_d = 0.012$).
+    \item \textbf{Pérdida de sustentación (\textit{Stall})}: Si la velocidad desciende por debajo de $\SI{12}{\meter/\second}$, el ave pierde sustentación y experimenta una velocidad de caída de hasta $\SI{10}{\meter/\second}$.
+\end{itemize}
+
+\section{Puente de Comunicación Inter-Procesos (IPC Sockets)}
+Para desacoplar el procesamiento intensivo de imagen de la renderización a 60 FPS del motor gráfico, se establece una conexión mediante un socket UDP en \texttt{127.0.0.1:5005}:
+\begin{itemize}
+    \item \textbf{Emisor (Python)}: Serializa las variables computadas en un paquete compacto de datos (\textit{payload} JSON o CSV binario).
+    \item \textbf{Receptor (C\# en Unity)}: El componente \texttt{UdpBirdInputSource}, que hereda de \texttt{BirdInputSource}, escucha en un hilo secundario asíncrono para no bloquear el bucle principal de renderizado, inyectando los datos de forma atómica a \texttt{BirdController}.
+\end{itemize}
+
+\section{Salida de Vídeo en Tiempo Real con HUD y FPS}
+El sistema genera una salida de vídeo continua mediante OpenCV (\texttt{cv2.imshow}), proyectando una interfaz gráfica informativa (\textit{Heads-Up Display}):
+\begin{itemize}
+    \item \textit{Bounding Box} dinámico y esqueleto de articulaciones superpuesto en color verde/azul.
+    \item Indicador del módulo de seguridad: estado de desbloqueo, dígitos introducidos y temporizador.
+    \item Etiqueta de la maniobra activa (FLAPPING, GLIDING, DIVING, TURNING, BRAKING).
+    \item \textbf{Contador de FPS incrustado}: Cálculo de la frecuencia de muestreo efectiva mediante medición de marca de tiempo inter-fotograma ($\Delta t = t_k - t_{k-1}$, $\text{FPS} = 1/\Delta t$), mostrándose permanentemente en la esquina superior del vídeo.
+\end{itemize}

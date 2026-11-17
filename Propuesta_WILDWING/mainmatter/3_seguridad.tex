@@ -1,0 +1,56 @@
+\chapter{Sistema de Seguridad: Autenticación Gestual}
+\label{chapter:seguridad}
+
+\section{Detección de Patrones Visuales: Reconocimiento de Dígitos Manuales}
+El módulo de seguridad actúa como puerta de acceso condicional (\textit{gatekeeper}) previo al inicio de la simulación. Requiere que el usuario introduzca una secuencia de cuatro dígitos consecutivos mediante el número de dedos alzados en su mano ($0 \le d \le 5$).
+
+\subsection{Pipeline de Visión Clásica}
+En concordancia con los fundamentos de la asignatura, el detector primario se implementa mediante técnicas de procesamiento clásico de imágenes \cite{rautaray2015vision}:
+\begin{enumerate}
+    \item \textbf{Segmentación por color}: Conversión del fotograma rectificado al espacio de color HSV y YCrCb, aplicando un rango de umbralización adaptado a la pigmentación epidérmica:
+    \begin{equation}
+        \text{Máscara}(u,v) = \begin{cases} 1 & \text{si } H_{\min} \le H(u,v) \le H_{\max} \wedge S_{\min} \le S(u,v) \le S_{\max} \\ 0 & \text{en otro caso} \end{cases}
+    \end{equation}
+    \item \textbf{Morfología matemática}: Apertura y cierre morfológico con un elemento estructurante elíptico ($5 \times 5$) para eliminar ruido sal y pimienta y rellenar oclusiones en la palma.
+    \item \textbf{Contornos y Envolvente Convexa (\textit{Convex Hull})}: Extracción del contorno de mayor área mediante el algoritmo de Suzuki-Abe (\texttt{cv2.findContours}). Sobre dicho contorno $\mathcal{C}$, se calcula su envolvente convexa $\mathcal{H}(\mathcal{C})$ y los defectos de convexidad asociados (\texttt{cv2.convexityDefects}).
+    \item \textbf{Conteo de Dedos por Defectos de Convexidad}: Cada defecto de convexidad viene definido por el punto inicial $s_i$, punto final $e_i$ y punto de máxima profundidad $d_i$. Aplicando el teorema del coseno:
+    \begin{equation}
+        \cos \gamma_i = \frac{\|s_i - d_i\|^2 + \|e_i - d_i\|^2 - \|s_i - e_i\|^2}{2 \|s_i - d_i\| \|e_i - d_i\|}
+    \end{equation}
+    Un espacio interdigital válido se computa si $\gamma_i < \ang{90}$ y la profundidad $\|d_i - \text{arista}\| > \delta_{\text{prof}}$. El número de dedos extendidos es igual al número de defectos válidos incrementado en uno (o cero si no se superan los umbrales).
+\end{enumerate}
+
+\subsection{Validación Robusta con MediaPipe Hands}
+Como soporte de alta fidelidad frente a variaciones lumínicas complejas, se integrará el grafo de landmarks articulares de MediaPipe Hands \cite{zhang2020mediapipehands}. Se evalúa si el extremo distal de cada dedo (\textit{Tip landmark}) se sitúa por encima de su correspondiente articulación interfalángica proximal (PIP) respecto al vector normal de la palma, garantizando un reconocimiento invariante a la escala.
+
+\section{Decodificador de Secuencia y Máquina de Estados Finitos (FSM)}
+El decodificador almacena en memoria hasta 4 patrones consecutivos. Para impedir falsas transiciones por gestos transitorios de paso, se implementa una lógica secuencial basada en una Máquina de Estados Finitos (FSM) con filtrado temporal (\textit{debouncing}):
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[->, auto, node distance=2.8cm, semithick]
+        \node[state, initial, fill=red!15] (LOCK) {\textbf{Bloqueado}};
+        \node[state, fill=yellow!15] (P1) [right of=LOCK] {Patrón 1};
+        \node[state, fill=yellow!15] (P2) [right of=P1] {Patrón 2};
+        \node[state, fill=yellow!15] (P3) [right of=P2] {Patrón 3};
+        \node[state, accepting, fill=green!20] (UNLK) [below of=P2] {\textbf{Desbloqueado (Tracker)}};
+
+        \path (LOCK) edge node[above] {$d_1$ estable} (P1)
+              (P1)   edge node[above] {$d_2$ estable} (P2)
+              (P2)   edge node[above] {$d_3$ estable} (P3)
+              (P3)   edge [bend left] node[right] {$d_4$ correcto} (UNLK)
+              (P1)   edge [bend left=45] node[below] {Error / Reset} (LOCK)
+              (P2)   edge [bend left=35] node[below] {Error / Reset} (LOCK)
+              (P3)   edge [bend left=25] node[below] {Error / Reset} (LOCK)
+              (UNLK) edge [bend left=60] node[left] {Comando Lock} (LOCK);
+    \end{tikzpicture}
+    \caption{Diagrama de estados de la FSM del decodificador de secuencia de seguridad.}
+    \label{fig:fsm_seguridad}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Condición de estabilidad}: Un dígito $d_k$ debe permanecer invariante durante al menos $N = 15$ fotogramas sucesivos ($\sim \SI{0.5}{\second}$) antes de ingresar al buffer.
+    \item \textbf{Clave de acceso}: Combinación predeterminada de 4 dígitos (p. ej., $[3, 1, 4, 2]$).
+    \item \textbf{Lógica de reset}: Si la secuencia de 4 dígitos no coincide con la clave maestra, o si transcurre un tiempo de inactividad superior a $T_{\text{timeout}} = \SI{5.0}{\second}$, el buffer se vacía automáticamente, emitiendo una alerta visual en el HUD (parpadeo rojo) y retornando al estado inicial.
+    \item \textbf{Transición}: Al validar con éxito los 4 dígitos, el sistema desbloquea inmediatamente el acceso y transfiere el control al módulo del Tracker de Vuelo.
+\end{itemize}

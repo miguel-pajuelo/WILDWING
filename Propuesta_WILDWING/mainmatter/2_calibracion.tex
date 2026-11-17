@@ -1,0 +1,47 @@
+\chapter{Módulo de Calibración de la Cámara}
+\label{chapter:calibracion}
+
+\section{Fundamento Teórico y Metodología Offline}
+Para garantizar que las coordenadas observadas en la imagen se correspondan rigurosamente con la geometría del espacio tridimensional y compensar las aberraciones ópticas inherentes a las lentes de bajo coste (efecto barril y distorsión tangencial), se llevará a cabo un proceso de calibración fotométrica y geométrica previa (\textit{offline}) basado en el método de Zhang \cite{zhang2000flexible}.
+
+Se empleará un patrón de calibración en tablero de ajedrez (\textit{checkerboard}) de dimensiones estándar ($9 \times 6$ esquinas internas, espaciado cuadrangular $s = \SI{25}{\milli\meter}$). A partir de un conjunto de al menos 20 capturas del patrón tomadas bajo distintas orientaciones, inclinaciones y distancias, se localizarán las esquinas con precisión subpíxel mediante la función \texttt{cv2.cornerSubPix} tras una detección inicial con \texttt{cv2.findChessboardCorners}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[scale=0.85, every node/.style={transform shape}]
+        \draw[fill=gray!10, rounded corners=5pt] (0,0) rectangle (14,4.5);
+        \node[font=\bfseries] at (7,4.0) {Pipeline de Calibración Offline (OpenCV)};
+        
+        \node[draw, rounded corners, fill=white, align=center] (cap) at (2,2) {Captura de\\Muestras ($N \ge 20$)\\Patrón $9 \times 6$};
+        \node[draw, rounded corners, fill=white, align=center] (det) at (5.5,2) {Detección\\Esquinas\\Subpíxel};
+        \node[draw, rounded corners, fill=white, align=center] (cal) at (9,2) {Optimización\\Levenberg-Marquardt\\Estimación $K, D$};
+        \node[draw, rounded corners, fill=white, align=center] (rms) at (12.2,2) {Validación\\Error RMS\\Mapas de Remap};
+        
+        \draw[->, thick] (cap) -- (det);
+        \draw[->, thick] (det) -- (cal);
+        \draw[->, thick] (cal) -- (rms);
+    \end{tikzpicture}
+    \caption{Diagrama de flujo del procedimiento de calibración geométrica de la cámara.}
+    \label{fig:calib_pipeline}
+\end{figure}
+
+\section{Modelado Matemático y Corrección de Distorsión}
+El modelo de cámara estenopeica (\textit{pinhole camera model}) proyecta un punto tridimensional del espacio $M = [X, Y, Z, 1]^T$ en coordenadas de imagen homogéneas $m = [u, v, 1]^T$ mediante la relación:
+\begin{equation}
+    s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = \mathbf{K} [\mathbf{R} \mid \mathbf{t}] \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix} = \begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix} \begin{bmatrix} r_{11} & r_{12} & r_{13} & t_x \\ r_{21} & r_{22} & r_{23} & t_y \\ r_{31} & r_{32} & r_{33} & t_z \end{bmatrix} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+    \label{eq:pinhole}
+\end{equation}
+donde $\mathbf{K}$ representa la matriz de calibración intrínseca con focales $(f_x, f_y)$ y punto principal $(c_x, c_y)$, y $[\mathbf{R} \mid \mathbf{t}]$ corresponde a los parámetros extrínsecos de rotación y traslación.
+
+Los efectos no lineales de distorsión radial $(k_1, k_2, k_3)$ y tangencial $(p_1, p_2)$ se modelan sobre las coordenadas normalizadas proyectadas $(x, y)$, con $r^2 = x^2 + y^2$:
+\begin{align}
+    x_{\text{dist}} &= x(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + 2 p_1 x y + p_2 (r^2 + 2x^2) \\
+    y_{\text{dist}} &= y(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + p_1 (r^2 + 2y^2) + 2 p_2 x y
+\end{align}
+
+\section{Optimización en Tiempo Real y Criterio RMS}
+El error cuadrático medio de reproyección (RMS) cuantifica la discrepancia entre las esquinas detectadas y los puntos proyectados en las $P$ imágenes con $N$ puntos:
+\begin{equation}
+    \text{RMS} = \sqrt{\frac{1}{P \cdot N} \sum_{i=1}^P \sum_{j=1}^N \| m_{ij} - \hat{m}_{ij}(\mathbf{K}, \mathbf{D}, \mathbf{R}_i, \mathbf{t}_i) \|^2}
+\end{equation}
+El objetivo es garantizar un $\text{RMS} < 0.5\text{ px}$. Durante la fase en tiempo real del simulador, para no penalizar la tasa de refresco, se precalcularán los mapas de transformación de píxeles mediante \texttt{cv2.initUndistortRectifyMap} y se aplicarán mediante interpolación bilineal eficiente con \texttt{cv2.remap}, asegurando una latencia inferior a $\SI{1.5}{\milli\second}$ por fotograma.

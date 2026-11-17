@@ -1,0 +1,93 @@
+\chapter{Metodología y Arquitectura del Sistema}
+\label{chapter:metodologia}
+
+\section{Diagrama de Bloques de la Arquitectura Global}
+En cumplimiento estricto con los requisitos metodológicos del guión, la Figura \ref{fig:diagrama_bloques_sistema} detalla la arquitectura modular del sistema WILDWING, ilustrando el flujo de datos desde la captura óptica del sensor hasta la simulación física en Unity y la salida visual.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{
+    \begin{tikzpicture}[
+        block/.style={draw, fill=blue!8, rounded corners=4pt, align=center, minimum height=1.1cm, minimum width=2.4cm, font=\small},
+        secblock/.style={draw, fill=orange!12, rounded corners=4pt, align=center, minimum height=1.1cm, minimum width=2.4cm, font=\small},
+        unityblock/.style={draw, fill=green!12, rounded corners=4pt, align=center, minimum height=1.1cm, minimum width=2.6cm, font=\small},
+        arrow/.style={draw, thick, ->}
+    ]
+        %% Hardware & Calibration
+        \node[block, fill=gray!20] (cam) {Cámara Web\\(RGB 720p/1080p)};
+        \node[block, fill=purple!12, above=1.5cm of cam] (calib) {Calibración Offline\\Tablero $9 \times 6 \implies \mathbf{K}, \mathbf{D}$};
+        \node[block, right=1.2cm of cam] (undist) {Corrección Distorsión\\\texttt{cv2.remap}};
+
+        %% Security Branch
+        \node[secblock, right=1.2cm of undist] (sec_det) {Detector Patrones\\Conteo de Dedos\\(HSV + Convex Hull)};
+        \node[secblock, below=1.2cm of sec_det] (sec_fsm) {Decodificador\\FSM 4 Dígitos\\Memoria y Reset};
+
+        %% Proposal Branch (Tracker & Gestures)
+        \node[block, right=1.2cm of sec_det] (track) {Tracker Corporal\\Bounding Box ROI\\Pose Landmarks};
+        \node[block, below=1.2cm of track] (gest) {Clasificador Cinemático\\Aleteo, Picado,\\Giro, Freno, Planeo};
+
+        %% IPC & Unity
+        \node[block, fill=cyan!15, right=1.2cm of track] (ipc) {Puente IPC\\Socket UDP\\Port 5005 (Localhost)};
+        \node[unityblock, below=1.2cm of ipc] (unity) {Unity 3D Engine\\\texttt{BirdInputSource}\\\texttt{BirdController}};
+
+        %% Video Output
+        \node[block, fill=red!10, below=1.4cm of sec_fsm] (hud) {Salida de Vídeo en Tiempo Real\\OpenCV HUD (ROI + Gestos + FPS)};
+
+        %% Connections
+        \draw[arrow, dashed] (calib) -- node[right, font=\scriptsize] {Parámetros} (undist);
+        \draw[arrow] (cam) -- (undist);
+        \draw[arrow] (undist) -- node[above, font=\scriptsize] {Frames} (sec_det);
+        \draw[arrow] (sec_det) -- node[right, font=\scriptsize] {Dígito} (sec_fsm);
+        \draw[arrow] (sec_fsm) -- node[above, font=\scriptsize, align=center] {Desbloqueo\\exitoso} (gest);
+        \draw[arrow] (undist.north) -- ++(0,0.6) -| node[near start, above, font=\scriptsize] {Frames corregidos} (track.north);
+        \draw[arrow] (track) -- node[right, font=\scriptsize] {Landmarks} (gest);
+        \draw[arrow] (gest) -- node[above, font=\scriptsize] {Vector de Control} (ipc);
+        \draw[arrow] (ipc) -- node[right, font=\scriptsize] {Paquete JSON} (unity);
+        \draw[arrow] (track) |- (hud);
+        \draw[arrow] (sec_fsm) -- (hud);
+    \end{tikzpicture}
+    }
+    \caption{Diagrama de bloques general de la arquitectura del proyecto WILDWING.}
+    \label{fig:diagrama_bloques_sistema}
+\end{figure}
+
+\section{Secuencia de Transformación de la Imagen}
+Para dotar al sistema de máxima transparencia algorítmica, la Figura \ref{fig:pipeline_transformacion} y el siguiente desglose secuencial describen las operaciones matriciales y transformaciones que experimenta cada fotograma capturado:
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        stepnode/.style={draw, fill=white, rounded corners=3pt, align=center, font=\footnotesize, minimum width=3.8cm, minimum height=0.9cm},
+        arrow/.style={draw, thick, ->}
+    ]
+        \node[stepnode, fill=gray!15] (s1) {\textbf{Paso 1: Captura Óptica}\\Fotograma crudo BGR $\mathbf{I}_{\text{raw}} \in \mathbb{R}^{H \times W \times 3}$};
+        \node[stepnode, fill=blue!10, right=0.8cm of s1] (s2) {\textbf{Paso 2: Rectificación Óptica}\\Mapeo bilineal con $\mathbf{K}, \mathbf{D} \to \mathbf{I}_{\text{undist}}$};
+        \node[stepnode, fill=yellow!15, below=0.9cm of s1] (s3) {\textbf{Paso 3: Conversión de Color}\\Espacios HSV / YCrCb y RGB};
+        \node[stepnode, fill=orange!15, right=0.8cm of s3] (s4) {\textbf{Paso 4: Umbralización y Morfología}\\Máscara binaria y limpieza de ruido};
+        \node[stepnode, fill=green!15, below=0.9cm of s3] (s5) {\textbf{Paso 5: Contornos y Convex Hull}\\Extracción de defectos interdigitales};
+        \node[stepnode, fill=purple!15, right=0.8cm of s5] (s6) {\textbf{Paso 6: Landmarks y Bounding Box}\\Seguimiento dinámico de torso y muñecas};
+        \node[stepnode, fill=red!15, below=0.9cm of s5] (s7) {\textbf{Paso 7: Análisis Cinemático e IPC}\\Empaquetado y emisión por socket UDP};
+        \node[stepnode, fill=teal!15, right=0.8cm of s7] (s8) {\textbf{Paso 8: Renderizado HUD}\\Superposición gráfica y visor OpenCV};
+
+        \draw[arrow] (s1) -- (s2);
+        \draw[arrow] (s2) |- (s3);
+        \draw[arrow] (s3) -- (s4);
+        \draw[arrow] (s4) |- (s5);
+        \draw[arrow] (s5) -- (s6);
+        \draw[arrow] (s6) |- (s7);
+        \draw[arrow] (s7) -- (s8);
+    \end{tikzpicture}
+    \caption{Secuencia ordenada de transformaciones y operaciones de procesado sobre la imagen.}
+    \label{fig:pipeline_transformacion}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Adquisición BGR}: Captura mediante \texttt{cv2.VideoCapture} con resolución nativa de $1280 \times 720$ a 30--60 FPS.
+    \item \textbf{Desdistorsión Geométrica}: Remapeo en memoria mediante la tabla de distorsión calculada en la calibración previa, rectificando líneas rectas alabeadas por la lente.
+    \item \textbf{Segmentación Cromática y Espacios de Color}: Transformación a HSV para aislar la componente de matiz (\textit{Hue}) epidérmica, reduciendo la sensibilidad ante gradientes de iluminación.
+    \item \textbf{Filtrado Morfológico}: Operaciones de apertura y cierre con kernel elíptico para conectar regiones continuas de la mano y suprimir falsos positivos del fondo.
+    \item \textbf{Geometría Convexa y Defectos}: Identificación de la mano, envolvente convexa y cómputo de la cantidad de dedos extendidos para la FSM de seguridad.
+    \item \textbf{Estimación de Pose}: Localización de landmarks articulares corporales y ajuste del \textit{Bounding Box} dinámico centrado en el usuario.
+    \item \textbf{Inferencia de Vuelo y Difusión UDP}: Cálculo de ángulos de alabeo y velocidades verticales para alimentar el simulador.
+    \item \textbf{Salida Gráfica con Telemetría}: Superposición de las anotaciones visuales y medición de la tasa de refresco instantánea incrustada en pantalla.
+\end{enumerate}
