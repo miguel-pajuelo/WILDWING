@@ -18,8 +18,8 @@ public class BirdCameraFollow : MonoBehaviour
 
     [Header("Posición respecto al pájaro")]
     [FormerlySerializedAs("distanceBehind")]
-    [Tooltip("Distancia detrás del pájaro (metros). Con 3.4m el pájaro se ve grande, nítido y cercano.")]
-    [SerializeField] private float distance = 3.4f;
+    [Tooltip("Distancia detrás del pájaro (metros). Con 3.6m el pájaro se ve grande, nítido y cercano.")]
+    [SerializeField] private float distance = 3.6f;
 
     [FormerlySerializedAs("heightAboveBird")]
     [Tooltip("Altura por encima del pájaro (metros).")]
@@ -121,7 +121,7 @@ public class BirdCameraFollow : MonoBehaviour
     {
         cam = GetComponent<Camera>();
 
-        if (distance <= 0.05f) distance = 3.4f;
+        if (distance <= 0.05f) distance = 3.6f;
         if (height <= 0.05f) height = 0.9f;
         if (lookOffset == Vector3.zero) lookOffset = new Vector3(0f, 0.35f, 0f);
 
@@ -212,7 +212,7 @@ public class BirdCameraFollow : MonoBehaviour
             Vector3 flightDir = Vector3.zero;
             if (guideMarker != null)
             {
-                flightDir = guideMarker.transform.position - target.position;
+                flightDir = guideMarker.FlightDirection;
             }
             else if (bird != null)
             {
@@ -222,7 +222,8 @@ public class BirdCameraFollow : MonoBehaviour
             }
 
             Vector3 flatFlight = Vector3.ProjectOnPlane(flightDir, Vector3.up);
-            if (flatFlight.sqrMagnitude > 0.25f)
+            // flightDir puede ser unitario (marcador) o la velocidad: basta con que tenga algo de componente horizontal.
+            if (flatFlight.sqrMagnitude > 0.0025f)
             {
                 float guideYaw = Quaternion.LookRotation(flatFlight).eulerAngles.y;
                 return Mathf.LerpAngle(baseYaw, guideYaw, guideLookWeight);

@@ -97,8 +97,13 @@ public class BirdController : MonoBehaviour
     [Range(0f, 85f)] [SerializeField] private float maxSteepClimbAngle = 75f;
     [Tooltip("Cuánta 'intensidad de subida' (0..1) suma cada aletazo. 0.25 = hacen falta ~4 aletazos seguidos para el ángulo máximo.")]
     [Range(0f, 1f)] [SerializeField] private float steepnessPerFlap = 0.25f;
-    [Tooltip("Lo rápido (por segundo) que se pierde esa intensidad cuando dejas de aletear.")]
-    [SerializeField] private float steepnessDecay = 0.8f;
+    [Tooltip("Lo rápido (por segundo) que se pierde esa intensidad cuando dejas de aletear. 4 = de subida máxima a horizontal en ~0.25 s.")]
+    [SerializeField] private float steepnessDecay = 4f;
+    [Tooltip("Segundos sin pulsar aletazo (y sin aletazos en cola) tras los que el pájaro empieza a estabilizarse. " +
+             "Más bajo = deja de subir antes, pero para subir sin parar hay que pulsar más seguido (cada < este tiempo).")]
+    [SerializeField] private float levelOffDelay = 0.5f;
+    [Tooltip("Velocidad (grados/s) a la que BAJA el morro hacia horizontal al dejar de subir. Más alto = se estabiliza antes.")]
+    [SerializeField] private float levelOffPitchResponse = 300f;
 
     [Header("Giro")]
     [Tooltip("Grados por segundo a giro máximo.")]
@@ -153,6 +158,7 @@ public class BirdController : MonoBehaviour
     private float groundAssistTimer;
     private float climbPitch; // grados de morro hacia arriba por estar subiendo (>= 0)
     private float climbSteepness; // 0..1, crece con cada aletazo seguido
+    private float timeSinceFlapInput = float.MaxValue; // segundos desde la última pulsación de aletazo
     private float brakePitch; // grados de morro hacia arriba por frenado aerodinámico (>= 0)
 
     // --- Estado público (lo usan BirdVisuals, la cámara, la UI...) ---
@@ -344,7 +350,10 @@ public class BirdController : MonoBehaviour
         // 6) Inclinación del morro hacia arriba.
         // Se sincroniza con el aleteo para que el cuerpo apunte hacia arriba CON el aletazo,
         // evitando el desfase donde el pájaro sube primero y se inclina después.
-        if (!isFlapping)
+        // Estabilizarse cuando el jugador lleva levelOffDelay segundos sin pulsar y no quedan aletazos en cola,
+        // sin esperar a que termine la animación completa del aletazo.
+        bool levelingOff = queuedFlaps == 0 && timeSinceFlapInput >= levelOffDelay;
+        if (levelingOff)
             climbSteepness = Mathf.MoveTowards(climbSteepness, 0f, steepnessDecay * dt);
         if (input.Dive >= 0.5f) climbSteepness = 0f;
 
@@ -364,7 +373,9 @@ public class BirdController : MonoBehaviour
         float maxAllowedClimb = Mathf.Max(0f, 80f - brakePitch);
         float baseClimbTarget = Mathf.Min(Mathf.Max(Mathf.Max(normalClimbAngle, steepClimbAngle), activeFlapPitch), maxSteepClimbAngle);
         float targetClimbPitch = Mathf.Min(baseClimbTarget, maxAllowedClimb);
-        climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchResponse * dt);
+        // Sube el morro a climbPitchResponse y lo baja (vuelta a horizontal) a levelOffPitchResponse.
+        float climbPitchRate = targetClimbPitch < climbPitch ? levelOffPitchResponse : climbPitchResponse;
+        climbPitch = Mathf.MoveTowards(climbPitch, targetClimbPitch, climbPitchRate * dt);
 
         // 7) Pérdida de sustentación: si va lento, cae (en el suelo no hay caída, y al aletear se amortigua)
         float stall = Mathf.InverseLerp(stallSpeedThreshold, minFlightSpeed, Speed);
@@ -428,6 +439,8 @@ public class BirdController : MonoBehaviour
             isFlapping = false;
             return;
         }
+
+        timeSinceFlapInput = input.Flap ? 0f : timeSinceFlapInput + dt;
 
         if (input.Flap)
         {

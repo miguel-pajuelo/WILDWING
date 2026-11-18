@@ -27605,8 +27605,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BirdCameraFollow
   target: {fileID: 1783879313}
-  distance: 3.4
-  distanceBehind: 3.4
+  distance: 3.6
+  distanceBehind: 3.6
   height: 0.9
   heightAboveBird: 0.9
   lookOffset: {x: 0, y: 0.35, z: 0}
@@ -154159,7 +154159,7 @@ MonoBehaviour:
   climbPitchResponse: 120
   maxSteepClimbAngle: 75
   steepnessPerFlap: 0.25
-  steepnessDecay: 0.8
+  steepnessDecay: 4
   turnRate: 90
   brakeDeceleration: 28
   dragBraking: 0.012
