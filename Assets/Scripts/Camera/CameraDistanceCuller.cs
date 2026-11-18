@@ -28,9 +28,6 @@ namespace Wildwing.CameraControl
         [Range(100f, 1000f)]
         public float rockCullDistance = DefaultRockCullDistance;
 
-        [Tooltip("Culling esférico (distancia real a la cámara) en lugar de por plano: evita que aparezcan/desaparezcan objetos al girar la cámara.")]
-        public bool sphericalCulling = true;
-
         [Header("Asignación automática de capas")]
         [Tooltip("Al arrancar, pone en la capa correspondiente todo lo que cuelga de los objetos raíz de abajo.")]
         public bool assignLayersOnStart = true;
@@ -62,7 +59,7 @@ namespace Wildwing.CameraControl
             if (rockLayer != -1) distances[rockLayer] = rockCullDistance;
 
             targetCamera.layerCullDistances = distances;
-            targetCamera.layerCullSpherical = sphericalCulling;
+            // Nota: Camera.layerCullSpherical solo existe en el pipeline integrado; en URP el culling por capa es por plano.
         }
 
         /// <summary>Asigna las capas Vegetation/Rocks a los hijos de los objetos raíz configurados. Devuelve cuántos objetos cambió.</summary>

@@ -123,6 +123,10 @@ public class AirFlowParticles : MonoBehaviour
     {
         if (bird == null) return;
 
+        // Si Unity recompila scripts durante Play, restaura la referencia 'ps' pero NO los módulos (son structs no
+        // serializables) y Awake no se vuelve a llamar. Pedir los módulos cada frame (es gratis) evita la excepción.
+        if (!RecoverParticleSystem()) return;
+
         float speedRatio = bird.NormalizedSpeed; // 0..1
         float currentSpeed = bird.Speed;
 
@@ -147,6 +151,17 @@ public class AirFlowParticles : MonoBehaviour
         Transform camTransform = Camera.main != null ? Camera.main.transform : bird.transform;
         transform.position = camTransform.position;
         transform.rotation = camTransform.rotation;
+    }
+
+    private bool RecoverParticleSystem()
+    {
+        if (ps == null) ps = GetComponent<ParticleSystem>();
+        if (ps == null) return false;
+        if (psRenderer == null) psRenderer = GetComponent<ParticleSystemRenderer>();
+        psMain = ps.main;
+        psEmission = ps.emission;
+        psShape = ps.shape;
+        return psRenderer != null;
     }
 
     private void OnDestroy()

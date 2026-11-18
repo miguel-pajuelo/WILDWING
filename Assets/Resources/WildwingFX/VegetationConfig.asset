@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f2a8c1e4b9d4a7e9c3f1b5d7e2a4c68, type: 3}
+  m_Name: VegetationConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Environment.Vegetation.VegetationConfig
+  enabledAtRuntime: 1
+  sceneNames:
+  - Wildwing
+  legacyRootsToHide:
+  - Trees
+  seed: 1234
+  prototypes:
+  - prefab: {fileID: 7573243248953728172, guid: 4ed38895141ae804da5a4bd9f0793204, type: 3}
+    kind: 0
+    weight: 1.0
+  - prefab: {fileID: 378839244619151110, guid: 126a584179c73f446adc1f4adb038bb5, type: 3}
+    kind: 0
+    weight: 0.8
+  - prefab: {fileID: 4940416881598373430, guid: d4339761408bedc4cbf956c2b90d4f7e, type: 3}
+    kind: 1
+    weight: 1.0
+  - prefab: {fileID: 146507297696234675, guid: c86f5053d3063f840a8fa9e75eeb5359, type: 3}
+    kind: 2
+    weight: 1.0
+  - prefab: {fileID: 1441747315133479928, guid: a1739ed0fa7aae54997f9baeb5e1fca5, type: 3}
+    kind: 3
+    weight: 1.0
+  - prefab: {fileID: 7418776971041077887, guid: e31631aeab8d75247824c9f372d8b019, type: 3}
+    kind: 3
+    weight: 1.0
+  - prefab: {fileID: 8433166567828804900, guid: 3c0cada41e0fcb9409e4274cc2ed36cc, type: 3}
+    kind: 3
+    weight: 0.7
+  - prefab: {fileID: 2609973105098549451, guid: fb9c7de99a68e234d899d536f06f7347, type: 3}
+    kind: 3
+    weight: 0.7
+  biomeMask: {fileID: 2800000, guid: 3717d67eb30750c49baf25c08787f9d7, type: 3}
