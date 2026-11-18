@@ -71,6 +71,14 @@ public class BirdController : MonoBehaviour
     [Tooltip("Gravedad reducida durante la asistencia de despegue (m/s²).")]
     [SerializeField] private float groundAssistGravity = 5f;
 
+    [Header("Agua")]
+    [Tooltip("Altura mínima (m) del pájaro sobre el nivel del agua (WaterBody). Por debajo se trata como superficie sólida.")]
+    [SerializeField] private float waterSurfaceClearance = 0.3f;
+
+    [Header("Picado")]
+    [Tooltip("Lo rápido (1/s) que el picado anula la velocidad de subida. Independiente del paso de física.")]
+    [SerializeField] private float diveClimbDamping = 25f;
+
     [Header("Ángulo del morro (grados, positivo = hacia abajo)")]
     [Tooltip("Inclinación al planear: un poco hacia abajo, así pierde altura poco a poco.")]
     [SerializeField] private float glidePitch = 2.5f;
@@ -151,6 +159,10 @@ public class BirdController : MonoBehaviour
     public float Speed { get; private set; }
     /// <summary>Tiempo restante de gravedad reducida (g=5) tras tocar el suelo (s).</summary>
     public float GroundAssistTimer => groundAssistTimer;
+    /// <summary>Gravedad reducida (m/s²) que se aplica durante la asistencia de despegue.</summary>
+    public float GroundAssistGravity => groundAssistGravity;
+    /// <summary>¿Está posado/rozando la superficie del agua?</summary>
+    public bool IsOnWater { get; private set; }
     /// <summary>Aceleración de avance en el último paso (m/s²). Positiva = ganando velocidad.</summary>
     public float Acceleration { get; private set; }
     /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
@@ -230,6 +242,9 @@ public class BirdController : MonoBehaviour
         // Frenar anula el picado (no se puede plegar alas y frenar a la vez)
         if (input.Brake > 0.3f) input.Dive = 0f;
         CurrentInput = input;
+
+        // Superficie del agua: el agua no tiene collider sólido, así que se trata aquí como si fuera suelo.
+        UpdateWaterSurface();
 
         // Gestión de colisión y asistencia de gravedad (5 m/s² durante 8s tras tocar el suelo)
         if (isTouchingSomething)
@@ -323,7 +338,8 @@ public class BirdController : MonoBehaviour
         {
             ClimbVelocity *= Mathf.Exp(-climbBrake * dt);
         }
-        if (input.Dive > 0f) ClimbVelocity *= 1f - input.Dive;
+        // Decaimiento exponencial con dt: el mismo resultado sea cual sea el Fixed Timestep.
+        if (input.Dive > 0f) ClimbVelocity *= Mathf.Exp(-diveClimbDamping * input.Dive * dt);
 
         // 6) Inclinación del morro hacia arriba.
         // Se sincroniza con el aleteo para que el cuerpo apunte hacia arriba CON el aletazo,
@@ -384,6 +400,24 @@ public class BirdController : MonoBehaviour
         debugAcceleration = Acceleration;
         debugClimbVelocity = ClimbVelocity;
         isTouchingSomething = false;
+    }
+
+    private void UpdateWaterSurface()
+    {
+        IsOnWater = false;
+        Wildwing.Environment.WaterBody water = Wildwing.Environment.WaterBody.Instance;
+        if (water == null) return;
+
+        float minY = water.waterLevel + waterSurfaceClearance;
+        Vector3 pos = rb.position;
+        if (pos.y > minY) return;
+
+        // Mantenerlo sobre la superficie y anular la caída; cuenta como "tocar algo" (despegue, enderezar morro...).
+        pos.y = minY;
+        rb.position = pos;
+        if (rb.linearVelocity.y < 0f) rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        IsOnWater = true;
+        isTouchingSomething = true;
     }
 
     private void UpdateFlapState(BirdInput input, float dt)

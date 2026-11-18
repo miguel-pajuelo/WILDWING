@@ -172,3 +172,7 @@ LightingData.asset     binary
 
 # Unity serializes this TerrainData asset as a binary file.
 "/Assets/New Terrain.asset" binary !eol
+
+# Large terrain binaries (heightmaps and TerrainData) go to LFS.
+*.raw                  lfs
+"/Assets/New Terrain.asset" lfs

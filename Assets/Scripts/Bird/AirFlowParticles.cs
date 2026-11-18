@@ -3,7 +3,9 @@ using UnityEngine;
 /// <summary>
 /// Estelas de viento finas y sutiles para sensación de velocidad.
 /// Se intensifican suavemente y ganan grosor orgánico a alta velocidad, sin estorbar la visión.
+/// Se ejecuta DESPUÉS de BirdCameraFollow (orden 100) para colocarse donde la cámara ya está este frame.
 /// </summary>
+[DefaultExecutionOrder(100)]
 public class AirFlowParticles : MonoBehaviour
 {
     [Header("Objetivo")]
@@ -50,21 +52,14 @@ public class AirFlowParticles : MonoBehaviour
     {
         streakTex = CreateSoftStreakTexture();
 
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
-                     ?? Shader.Find("Sprites/Default")
-                     ?? Shader.Find("Unlit/Transparent");
-        particleMat = new Material(shader)
+        // Material de partículas transparente de URP (keyword + blend correctos; incluido en builds).
+        // El color por partícula (startColor) lo multiplica el shader de partículas, así que el material va en blanco.
+        particleMat = UrpMaterialUtil.CreateTransparentParticle(Color.white, streakTex);
+        if (particleMat != null)
         {
-            mainTexture = streakTex,
-            color = windColor
-        };
-
-        if (particleMat.HasProperty("_BaseMap")) particleMat.SetTexture("_BaseMap", streakTex);
-        if (particleMat.HasProperty("_Surface")) particleMat.SetFloat("_Surface", 1);
-        if (particleMat.HasProperty("_Blend")) particleMat.SetFloat("_Blend", 0);
-        particleMat.SetInt("_ZWrite", 0);
-        particleMat.renderQueue = 3100;
-        psRenderer.sharedMaterial = particleMat;
+            particleMat.renderQueue = 3100;
+            psRenderer.sharedMaterial = particleMat;
+        }
 
         psMain = ps.main;
         psMain.loop = true;

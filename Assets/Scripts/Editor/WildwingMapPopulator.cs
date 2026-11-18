@@ -30,8 +30,8 @@ namespace Wildwing.Editor
 
         // Settings - Distance Culling (Rendimiento)
         private bool enableDistanceCulling = true;
-        private float treeCullDistance = 380.0f; // Distancia máxima en metros para dibujar árboles
-        private float rockCullDistance = 450.0f; // Distancia máxima para rocas
+        private float treeCullDistance = CameraDistanceCuller.DefaultTreeCullDistance; // Distancia máxima en metros para dibujar árboles
+        private float rockCullDistance = CameraDistanceCuller.DefaultRockCullDistance; // Distancia máxima para rocas
 
         // Settings - Trees
         private TreePlacementMode treeMode = TreePlacementMode.GameObjectsInHierarchy_Recommended;
@@ -338,10 +338,9 @@ namespace Wildwing.Editor
 
             var culler = cam.GetComponent<CameraDistanceCuller>();
             if (culler == null)
-            {
-                culler = cam.gameObject.AddComponent<CameraDistanceCuller>();
-                Undo.RegisterCreatedObjectUndo(culler, "Add Camera Distance Culler");
-            }
+                culler = Undo.AddComponent<CameraDistanceCuller>(cam.gameObject);
+            else
+                Undo.RecordObject(culler, "Configure Camera Distance Culler");
 
             culler.treeCullDistance = treeCullDistance;
             culler.rockCullDistance = rockCullDistance;
@@ -450,12 +449,27 @@ namespace Wildwing.Editor
             if (targetTerrain == null) targetTerrain = Terrain.activeTerrain;
             if (targetTerrain != null && targetTerrain.terrainData != null)
             {
-                targetTerrain.terrainData.treeInstances = new TreeInstance[0];
-                targetTerrain.terrainData.treePrototypes = new TreePrototype[0];
-                targetTerrain.terrainData.RefreshPrototypes();
-                EditorUtility.SetDirty(targetTerrain.terrainData);
-                Debug.Log("[Wildwing] Prototipos de árbol antiguos del Terreno limpiados.");
+                if (ClearTerrainTreeData(targetTerrain.terrainData, "Clear Old Tree Prototypes"))
+                    Debug.Log("[Wildwing] Prototipos de árbol antiguos del Terreno limpiados.");
             }
+        }
+
+        /// <summary>
+        /// Vacía árboles y prototipos del TerrainData SOLO si tiene alguno. El TerrainData es un binario grande
+        /// compartido en el repo: modificarlo sin necesidad provoca conflictos de merge entre el equipo.
+        /// Devuelve true si se modificó.
+        /// </summary>
+        private static bool ClearTerrainTreeData(TerrainData data, string undoName)
+        {
+            if (data == null) return false;
+            if (data.treeInstanceCount == 0 && data.treePrototypes.Length == 0) return false;
+
+            Undo.RegisterCompleteObjectUndo(data, undoName);
+            data.SetTreeInstances(new TreeInstance[0], true);
+            data.treePrototypes = new TreePrototype[0];
+            data.RefreshPrototypes();
+            EditorUtility.SetDirty(data);
+            return true;
         }
         #endregion
 
@@ -586,7 +600,7 @@ namespace Wildwing.Editor
             }
 
             var oldCol = planeObj.GetComponent<Collider>();
-            if (oldCol != null) DestroyImmediate(oldCol);
+            if (oldCol != null) Undo.DestroyObjectImmediate(oldCol);
 
             var boxCol = waterObj.GetComponent<BoxCollider>();
             if (boxCol == null) boxCol = waterObj.AddComponent<BoxCollider>();
@@ -640,16 +654,14 @@ namespace Wildwing.Editor
             // Always clear previous tree GameObjects
             GameObject envRoot = GetOrCreateRoot("[ENVIRONMENT]");
             Transform treeRoot = envRoot.transform.Find("Trees");
-            if (treeRoot != null) DestroyImmediate(treeRoot.gameObject);
+            if (treeRoot != null) Undo.DestroyObjectImmediate(treeRoot.gameObject);
 
             try
             {
                 if (treeMode == TreePlacementMode.GameObjectsInHierarchy_Recommended)
                 {
                     // Limpiar prototipos de Terrain para que no den warning
-                    tData.treeInstances = new TreeInstance[0];
-                    tData.treePrototypes = new TreePrototype[0];
-                    tData.RefreshPrototypes();
+                    ClearTerrainTreeData(tData, "Clear Terrain Trees");
 
                     GameObject treesObj = new GameObject("Trees");
                     treesObj.transform.SetParent(envRoot.transform, false);
@@ -711,6 +723,7 @@ namespace Wildwing.Editor
                     {
                         prototypes[i] = new TreePrototype { prefab = treePrefabs[i] };
                     }
+                    Undo.RegisterCompleteObjectUndo(tData, "Spawn Terrain Trees");
                     tData.treePrototypes = prototypes;
                     tData.RefreshPrototypes();
 
@@ -770,16 +783,14 @@ namespace Wildwing.Editor
         {
             if (targetTerrain != null)
             {
-                targetTerrain.terrainData.SetTreeInstances(new TreeInstance[0], true);
-                targetTerrain.terrainData.treePrototypes = new TreePrototype[0];
-                targetTerrain.terrainData.RefreshPrototypes();
+                ClearTerrainTreeData(targetTerrain.terrainData, "Clear Terrain Trees");
             }
 
             GameObject envRoot = GameObject.Find("[ENVIRONMENT]");
             if (envRoot != null)
             {
                 Transform t = envRoot.transform.Find("Trees");
-                if (t != null) DestroyImmediate(t.gameObject);
+                if (t != null) Undo.DestroyObjectImmediate(t.gameObject);
             }
 
             Debug.Log("[Wildwing] Árboles eliminados.");
@@ -810,7 +821,7 @@ namespace Wildwing.Editor
 
             GameObject envRoot = GetOrCreateRoot("[ENVIRONMENT]");
             Transform rockRoot = envRoot.transform.Find("Rocks");
-            if (rockRoot != null) DestroyImmediate(rockRoot.gameObject);
+            if (rockRoot != null) Undo.DestroyObjectImmediate(rockRoot.gameObject);
 
             GameObject rocksObj = new GameObject("Rocks");
             rocksObj.transform.SetParent(envRoot.transform, false);
@@ -893,7 +904,7 @@ namespace Wildwing.Editor
             if (envRoot != null)
             {
                 Transform t = envRoot.transform.Find("Rocks");
-                if (t != null) DestroyImmediate(t.gameObject);
+                if (t != null) Undo.DestroyObjectImmediate(t.gameObject);
             }
 
             Debug.Log("[Wildwing] Rocas eliminadas.");
@@ -935,10 +946,10 @@ namespace Wildwing.Editor
             if (envRoot != null)
             {
                 Transform w = envRoot.transform.Find("Water");
-                if (w != null) DestroyImmediate(w.gameObject);
+                if (w != null) Undo.DestroyObjectImmediate(w.gameObject);
                 Transform r = envRoot.transform.Find("Rivers");
-                if (r != null) DestroyImmediate(r.gameObject);
-                DestroyImmediate(envRoot);
+                if (r != null) Undo.DestroyObjectImmediate(r.gameObject);
+                Undo.DestroyObjectImmediate(envRoot);
             }
 
             Debug.Log("[Wildwing] Todo el entorno generado ha sido limpiado.");

@@ -5,6 +5,7 @@ using UnityEngine;
 /// Proyecta una bola y flecha traslúcidas delante del pájaro en la dirección real de su vector de velocidad
 /// (rb.linearVelocity). Permite al jugador saber exactamente hacia dónde vuela aunque mire a otro lado en VR.
 /// </summary>
+[DefaultExecutionOrder(-50)] // antes que BirdCameraFollow, que usa su posición en modo guía
 public class FlightPathMarker : MonoBehaviour
 {
     [Header("Objetivo")]
@@ -30,6 +31,7 @@ public class FlightPathMarker : MonoBehaviour
     private Rigidbody birdRb;
     private Transform visualContainer;
     private Material markerMaterial;
+    private Material coreMaterial;
     private Vector3 smoothedDirection;
     private Vector3 dirVelocity;
     private Vector3 posVelocity;
@@ -51,17 +53,8 @@ public class FlightPathMarker : MonoBehaviour
             container.transform.SetParent(transform, false);
             visualContainer = container.transform;
 
-            // Material traslúcido URP / Unlit
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            markerMaterial = new Material(shader)
-            {
-                color = markerColor
-            };
-            // Configurar para transparencia en URP
-            markerMaterial.SetFloat("_Surface", 1); // Transparent
-            markerMaterial.SetFloat("_Blend", 0);   // Alpha
-            markerMaterial.SetInt("_ZWrite", 0);
-            markerMaterial.renderQueue = 3000;
+            // Material traslúcido URP / Unlit (keyword + blend correctos; incluido en builds)
+            markerMaterial = UrpMaterialUtil.CreateTransparentUnlit(markerColor);
 
             // 1) Esfera exterior traslúcida
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -77,10 +70,9 @@ public class FlightPathMarker : MonoBehaviour
             core.transform.SetParent(visualContainer, false);
             core.transform.localScale = Vector3.one * 0.35f;
             DestroyImmediate(core.GetComponent<Collider>());
-            Material coreMat = new Material(markerMaterial)
-            {
-                color = new Color(1f, 1f, 1f, 0.85f)
-            };
+            coreMaterial = new Material(markerMaterial);
+            UrpMaterialUtil.SetColor(coreMaterial, new Color(1f, 1f, 1f, 0.85f));
+            Material coreMat = coreMaterial;
             core.GetComponent<Renderer>().sharedMaterial = coreMat;
 
             // 3) Flecha / Cono indicador en la dirección de avance
@@ -133,5 +125,6 @@ public class FlightPathMarker : MonoBehaviour
     private void OnDestroy()
     {
         if (markerMaterial != null) Destroy(markerMaterial);
+        if (coreMaterial != null) Destroy(coreMaterial);
     }
 }

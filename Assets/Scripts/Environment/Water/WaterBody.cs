@@ -18,20 +18,26 @@ namespace Wildwing.Environment
 
         public static WaterBody Instance { get; private set; }
 
-        private void Awake()
+        private void OnEnable()
         {
-            if (Instance == null)
-            {
-                Instance = this;
-            }
+            if (Instance == null) Instance = this;
+        }
+
+        private void OnDisable()
+        {
+            // Evita que quede una referencia a un objeto destruido (p. ej. con Domain Reload desactivado).
+            if (Instance == this) Instance = null;
         }
 
         private void OnValidate()
         {
-            // Keep transform Y aligned to water level if moved
+            // Keep transform Y aligned to water level if moved (solo si cambia, para no ensuciar la escena)
             Vector3 pos = transform.position;
-            pos.y = waterLevel;
-            transform.position = pos;
+            if (!Mathf.Approximately(pos.y, waterLevel))
+            {
+                pos.y = waterLevel;
+                transform.position = pos;
+            }
         }
 
         public bool IsUnderwater(Vector3 worldPosition)
@@ -43,10 +49,6 @@ namespace Wildwing.Environment
         {
             return worldPosition.y - waterLevel;
         }
-
-        private void OnTriggerEnter(Collider other)
-        {
-            // Will be used for bird splashdown / flight feedback
-        }
+        // La interacción del pájaro con el agua la gestiona BirdController (UpdateWaterSurface).
     }
 }

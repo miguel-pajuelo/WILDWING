@@ -5,6 +5,10 @@ using UnityEngine.InputSystem;
 /// HUD minimalista de telemetría en pantalla.
 /// Muestra un par de líneas de texto compactas en la esquina superior izquierda sin cajas gigantes.
 /// Se puede alternar con F1 o H.
+///
+/// Incluye un contador de FPS (requisito del proyecto: el vídeo debe mostrar la tasa de refresco).
+/// El contador sigue visible aunque se oculte el resto del HUD (opción "Always Show FPS").
+/// Los textos se recalculan solo unas pocas veces por segundo para no generar basura en cada OnGUI.
 /// </summary>
 public class FlightDebugHUD : MonoBehaviour
 {
@@ -14,10 +18,26 @@ public class FlightDebugHUD : MonoBehaviour
 
     [Header("Configuración")]
     [SerializeField] private bool showHUD = true;
+    [Tooltip("Mostrar los FPS aunque el HUD de telemetría esté oculto (necesario para grabar la demo).")]
+    [SerializeField] private bool alwaysShowFps = true;
+    [Tooltip("Cada cuántos segundos se actualizan los textos y la media de FPS.")]
+    [SerializeField] private float refreshInterval = 0.25f;
 
     private Rigidbody birdRb;
     private GUIStyle shadowStyle;
     private GUIStyle textStyle;
+
+    // Medición de FPS (media sobre el intervalo de refresco, con tiempo no escalado)
+    private int framesInInterval;
+    private float timeInInterval;
+    private float fps;
+    private float worstFrameMs;
+    private float worstFrameMsInInterval;
+
+    // Textos cacheados
+    private string fpsLine = "FPS: --";
+    private string line1 = string.Empty;
+    private string line2 = string.Empty;
 
     private void Awake()
     {
@@ -29,39 +49,30 @@ public class FlightDebugHUD : MonoBehaviour
     private void Update()
     {
         Keyboard kb = Keyboard.current;
-        if (kb != null)
+        if (kb != null && (kb.f1Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame))
+            showHUD = !showHUD;
+
+        float dt = Time.unscaledDeltaTime;
+        framesInInterval++;
+        timeInInterval += dt;
+        worstFrameMsInInterval = Mathf.Max(worstFrameMsInInterval, dt * 1000f);
+
+        if (timeInInterval >= Mathf.Max(0.05f, refreshInterval))
         {
-            if (kb.f1Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame)
-            {
-                showHUD = !showHUD;
-            }
+            fps = framesInInterval / timeInInterval;
+            worstFrameMs = worstFrameMsInInterval;
+            framesInInterval = 0;
+            timeInInterval = 0f;
+            worstFrameMsInInterval = 0f;
+            RebuildTexts();
         }
     }
 
-    private void InitStyles()
+    private void RebuildTexts()
     {
-        if (textStyle == null)
-        {
-            textStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 12,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(0.9f, 0.96f, 1f, 0.95f) }
-            };
+        fpsLine = $"FPS: {fps:F0}  ({1000f / Mathf.Max(1f, fps):F1} ms, peor {worstFrameMs:F1} ms)";
 
-            shadowStyle = new GUIStyle(textStyle)
-            {
-                normal = { textColor = new Color(0f, 0f, 0f, 0.8f) }
-            };
-        }
-    }
-
-    private void OnGUI()
-    {
-        if (!showHUD || bird == null) return;
-
-        InitStyles();
-
+        if (bird == null) { line1 = line2 = string.Empty; return; }
         if (flightCamera == null) flightCamera = Camera.main;
         if (birdRb == null) birdRb = bird.GetComponent<Rigidbody>();
 
@@ -72,15 +83,50 @@ public class FlightDebugHUD : MonoBehaviour
         float fov = flightCamera != null ? flightCamera.fieldOfView : 60f;
 
         string vertSign = verticalSpeed >= 0.05f ? "+" : "";
-        string flightState = bird.IsBraking ? "Freno" : (bird.CurrentInput.Dive > 0.3f ? "Picado" : (bird.CurrentInput.Forward > 0.3f ? "Planeo" : (bird.IsFlapping ? "Aleteo" : "Crucero")));
-        string assistStr = bird.GroundAssistTimer > 0f ? $" | G-Assist: {bird.GroundAssistTimer:F1}s (g=5)" : "";
+        string flightState = bird.IsBraking ? "Freno"
+            : bird.CurrentInput.Dive > 0.3f ? "Picado"
+            : bird.CurrentInput.Forward > 0.3f ? "Planeo"
+            : bird.IsFlapping ? "Aleteo"
+            : "Crucero";
+        string assistStr = bird.GroundAssistTimer > 0f
+            ? $" | G-Assist: {bird.GroundAssistTimer:F1}s (g={bird.GroundAssistGravity:0.#})"
+            : "";
 
-        // Solo 2 líneas compactas en la esquina, limpias y legibles
-        string line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        string line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}  [F1]";
+        line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}  [F1]";
+    }
 
-        DrawShadowedText(16, 14, line1);
-        DrawShadowedText(16, 32, line2);
+    private void InitStyles()
+    {
+        if (textStyle != null) return;
+
+        textStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = new Color(0.9f, 0.96f, 1f, 0.95f) }
+        };
+        shadowStyle = new GUIStyle(textStyle)
+        {
+            normal = { textColor = new Color(0f, 0f, 0f, 0.8f) }
+        };
+    }
+
+    private void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint) return; // solo dibujar, sin pasadas de layout
+        if (!showHUD && !alwaysShowFps) return;
+
+        InitStyles();
+
+        float y = 14f;
+        DrawShadowedText(16, y, fpsLine);
+        y += 18f;
+
+        if (!showHUD || bird == null) return;
+
+        DrawShadowedText(16, y, line1);
+        DrawShadowedText(16, y + 18f, line2);
     }
 
     private void DrawShadowedText(float x, float y, string text)

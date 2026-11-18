@@ -24,8 +24,16 @@ namespace Wildwing.Environment
         [Tooltip("Terreno sobre el que se amolda la corriente.")]
         public Terrain targetTerrain;
 
+        [Header("Colisión")]
+        [Tooltip("Añade un MeshCollider (no convexo) con la forma exacta del río. " +
+                 "Un collider convexo sobre una cinta sinuosa cubriría todo el valle y está limitado a 255 triángulos.")]
+        public bool addCollider = false;
+
         [Header("Trazado del Río")]
         public List<Vector3> waypoints = new List<Vector3>();
+
+        // Malla generada por este componente (se reutiliza en cada regeneración para no filtrar memoria).
+        [SerializeField, HideInInspector] private Mesh generatedMesh;
 
         private MeshFilter meshFilter;
         private MeshRenderer meshRenderer;
@@ -46,7 +54,9 @@ namespace Wildwing.Environment
             if (meshRenderer == null) meshRenderer = GetComponent<MeshRenderer>();
 
             // Crear o reutilizar malla
-            Mesh mesh = new Mesh { name = "River_Ribbon_Mesh" };
+            if (generatedMesh == null) generatedMesh = new Mesh { name = "River_Ribbon_Mesh" };
+            Mesh mesh = generatedMesh;
+            mesh.Clear();
 
             // Subdividir suavemente entre puntos (spline catmull-rom)
             List<Vector3> smoothPath = GenerateSmoothPath(waypoints, 6);
@@ -141,12 +151,20 @@ namespace Wildwing.Environment
                 meshRenderer.sharedMaterial = riverMaterial;
             }
 
-            // Collider trigger para que el ave detecte vuelo rasante
+            // Colisión opcional con la forma exacta del río (no convexa, no trigger).
             var col = GetComponent<MeshCollider>();
-            if (col == null) col = gameObject.AddComponent<MeshCollider>();
-            col.sharedMesh = mesh;
-            col.convex = true;
-            col.isTrigger = true;
+            if (addCollider)
+            {
+                if (col == null) col = gameObject.AddComponent<MeshCollider>();
+                col.convex = false;
+                col.isTrigger = false;
+                col.sharedMesh = null; // fuerza a recocinar la malla actualizada
+                col.sharedMesh = mesh;
+            }
+            else if (col != null)
+            {
+                DestroyImmediate(col);
+            }
         }
 
         private float GetTerrainHeight(Vector3 worldPos)

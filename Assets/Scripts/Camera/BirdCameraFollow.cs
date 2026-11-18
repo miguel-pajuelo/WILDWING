@@ -78,6 +78,18 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Velocidad de recentrado.")]
     [SerializeField] private float recenterSpeed = 3.5f;
 
+    [Header("Colisión de cámara (no atravesar terreno ni árboles)")]
+    [Tooltip("Acerca la cámara al pájaro si hay terreno, rocas o árboles entre ambos.")]
+    [SerializeField] private bool avoidObstacles = true;
+    [Tooltip("Capas que bloquean la cámara.")]
+    [SerializeField] private LayerMask obstacleLayers = ~0;
+    [Tooltip("Radio de la esfera de comprobación (m): margen para que el plano cercano no corte la geometría.")]
+    [SerializeField] private float collisionRadius = 0.25f;
+    [Tooltip("Distancia mínima al pájaro aunque haya obstáculos (m).")]
+    [SerializeField] private float minCollisionDistance = 0.6f;
+    [Tooltip("Tiempo (s) para volver a la distancia normal cuando desaparece el obstáculo. Al acercarse es instantáneo.")]
+    [SerializeField] private float collisionRecoverTime = 0.3f;
+
     [Header("Campo de visión dinámico (FOV)")]
     [Tooltip("Si se activa, el campo de visión se abre con la velocidad (sensación de rapidez y efecto túnel).")]
     [SerializeField] private bool widenFovWithSpeed = true;
@@ -95,6 +107,9 @@ public class BirdCameraFollow : MonoBehaviour
     private float currentHeight;
     private float currentLookUp;
     private float heightVelocity, lookUpVelocity;
+    private float collisionDistanceFactor = 1f; // 1 = sin obstáculo; < 1 = acercada por colisión
+    private float collisionFactorVelocity;
+    private readonly RaycastHit[] collisionHits = new RaycastHit[16];
 
     // Mirada libre
     private float lookYaw;
@@ -154,6 +169,10 @@ public class BirdCameraFollow : MonoBehaviour
             GameObject hudObj = new GameObject("FlightDebugHUD");
             hudObj.AddComponent<FlightDebugHUD>();
         }
+
+        // Culling por distancia de árboles/rocas (si la escena no lo tiene ya en la cámara).
+        if (cam != null && GetComponent<Wildwing.CameraControl.CameraDistanceCuller>() == null)
+            gameObject.AddComponent<Wildwing.CameraControl.CameraDistanceCuller>();
     }
 
     [ContextMenu("Snap To Target")]
@@ -285,10 +304,12 @@ public class BirdCameraFollow : MonoBehaviour
 
         // Posición de la cámara en el mundo detrás del pájaro
         Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
-        transform.position = target.position + yawRotation * new Vector3(0f, currentHeight, -distance);
+        Vector3 desiredPosition = target.position + yawRotation * new Vector3(0f, currentHeight, -distance);
 
         // Punto de enfoque: la cámara enfoca SIEMPRE al pájaro
         Vector3 birdFocusPoint = target.position + lookOffset + Vector3.up * currentLookUp;
+
+        transform.position = ResolveCameraCollision(birdFocusPoint, desiredPosition);
 
         Vector3 lookDir = birdFocusPoint - transform.position;
         if (lookDir.sqrMagnitude < 0.001f) lookDir = transform.forward;
@@ -297,6 +318,54 @@ public class BirdCameraFollow : MonoBehaviour
         // Aplicar la mirada libre de la cabeza sobre la orientación base
         Quaternion headLook = Quaternion.Euler(lookPitch, lookYaw, 0f);
         transform.rotation = baseLookRotation * headLook;
+    }
+
+    /// <summary>
+    /// Lanza una esfera desde el pájaro hacia la posición deseada de la cámara. Si choca con algo (terreno,
+    /// árbol, roca) la cámara se coloca justo delante del obstáculo. Se acerca al instante (nunca se ve a través)
+    /// y se aleja suavemente cuando el obstáculo desaparece. Ignora los colliders del propio pájaro y los triggers.
+    /// </summary>
+    private Vector3 ResolveCameraCollision(Vector3 focusPoint, Vector3 desiredPosition)
+    {
+        Vector3 offset = desiredPosition - focusPoint;
+        float fullDistance = offset.magnitude;
+        if (!avoidObstacles || fullDistance < 0.001f)
+        {
+            collisionDistanceFactor = 1f;
+            return desiredPosition;
+        }
+
+        Vector3 dir = offset / fullDistance;
+        float allowed = fullDistance;
+        int count = Physics.SphereCastNonAlloc(focusPoint, collisionRadius, dir, collisionHits, fullDistance,
+                                               obstacleLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = collisionHits[i];
+            if (hit.collider.transform.IsChildOf(target)) continue; // el propio pájaro
+            if (hit.distance <= 0f) continue;                       // ya solapado al empezar
+            allowed = Mathf.Min(allowed, hit.distance);
+        }
+
+        float targetFactor = Mathf.Clamp01(Mathf.Max(minCollisionDistance, allowed) / fullDistance);
+        if (targetFactor < collisionDistanceFactor)
+        {
+            collisionDistanceFactor = targetFactor; // acercar inmediatamente
+            collisionFactorVelocity = 0f;
+        }
+        else
+        {
+            collisionDistanceFactor = Mathf.SmoothDamp(collisionDistanceFactor, targetFactor,
+                                                       ref collisionFactorVelocity, collisionRecoverTime);
+        }
+
+        Vector3 result = focusPoint + offset * collisionDistanceFactor;
+
+        // El agua solo tiene un trigger (ignorado arriba): no dejar que la cámara se meta bajo la superficie.
+        var water = Wildwing.Environment.WaterBody.Instance;
+        if (water != null) result.y = Mathf.Max(result.y, water.waterLevel + collisionRadius);
+
+        return result;
     }
 
     private void LateUpdate()
