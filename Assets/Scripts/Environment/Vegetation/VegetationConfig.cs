@@ -105,6 +105,13 @@ namespace Wildwing.Environment.Vegetation
         public int meadowGrassPerSample = 3;
         [Range(0f, 1f)] public float meadowGrassDensity = 0.7f;
 
+        [Header("Bosque de ribera (junto a los ríos)")]
+        [Tooltip("Metros desde la orilla del río en los que la vegetación es más densa.")]
+        public float riparianWidth = 30f;
+        [Tooltip("Densidad de árboles pegados a la orilla (va bajando hasta el final de la franja).")]
+        [Range(0f, 1f)] public float riparianTreeDensity = 0.7f;
+        [Range(0f, 1f)] public float riparianShrubDensity = 0.35f;
+
         [Header("Rendimiento")]
         [Tooltip("Tamaño (m) de las celdas para el culling.")]
         public float cellSize = 100f;

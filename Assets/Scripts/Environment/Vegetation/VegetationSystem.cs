@@ -735,6 +735,9 @@ namespace Wildwing.Environment.Vegetation
             rng = new System.Random(config.seed);
             treeCount = shrubCount = grassCount = 0;
 
+            // Primero los ríos: excavan el cauce en el terreno y marcan dónde no debe crecer nada.
+            RiverSystem rivers = RiverSystem.EnsureBuilt();
+
             TerrainData td = terrain.terrainData;
             terrainOrigin = terrain.GetPosition();
             Vector3 size = td.size;
@@ -765,6 +768,27 @@ namespace Wildwing.Environment.Vegetation
                     float h = terrainOrigin.y + td.GetInterpolatedHeight(nx, nz);
                     if (h < water + config.shoreMargin) continue;
 
+                    // Ríos: nada dentro del agua; bosque de ribera denso junto a la orilla (1 = pegado al agua, 0 = lejos)
+                    float riparian = 0f;
+                    if (rivers != null)
+                    {
+                        float wxr = terrainOrigin.x + lx, wzr = terrainOrigin.z + lz;
+                        if (rivers.IsBlocked(wxr, wzr)) continue;
+                        float riverDistance = rivers.DistanceToWater(wxr, wzr);
+                        if (riverDistance < config.riparianWidth) riparian = 1f - riverDistance / Mathf.Max(1f, config.riparianWidth);
+
+                        // Árbol extra cerca del agua (la rejilla sola se queda corta para una ribera frondosa)
+                        if (riparian > 0.25f && R() < config.riparianTreeDensity * riparian * 0.6f)
+                        {
+                            float ex = Mathf.Clamp(lx + (R() - 0.5f) * spacing, 0f, size.x);
+                            float ez = Mathf.Clamp(lz + (R() - 0.5f) * spacing, 0f, size.z);
+                            float eh = terrainOrigin.y + td.GetInterpolatedHeight(ex / size.x, ez / size.z);
+                            float exw = terrainOrigin.x + ex, ezw = terrainOrigin.z + ez;
+                            if (eh >= water + config.shoreMargin && !rivers.IsBlocked(exw, ezw))
+                                Place(R() < 0.3f ? VegetationKind.Conifer : VegetationKind.Broadleaf, exw, ezw, eh);
+                        }
+                    }
+
                     float rock = 0f;
                     if (mask != null)
                     {
@@ -785,8 +809,12 @@ namespace Wildwing.Environment.Vegetation
                     if (mountain)
                     {
                         float m = 1f - 0.6f * rock;
-                        if (R() < config.mountainTreeDensity * m) Place(VegetationKind.Conifer, wx, wz, h);
-                        else if (R() < config.mountainShrubDensity) Place(VegetationKind.Shrub, wx, wz, h);
+                        // Las riberas de los valles encajados son empinadas: también ahí bosque junto al río
+                        float mountainTrees = Mathf.Max(config.mountainTreeDensity * m, config.riparianTreeDensity * riparian * 0.8f);
+                        float mountainShrubs = Mathf.Max(config.mountainShrubDensity, config.riparianShrubDensity * riparian);
+                        if (R() < mountainTrees)
+                            Place(riparian > 0.3f && R() < 0.5f ? VegetationKind.Broadleaf : VegetationKind.Conifer, wx, wz, h);
+                        else if (R() < mountainShrubs) Place(VegetationKind.Shrub, wx, wz, h);
                         continue;
                     }
 
@@ -801,11 +829,14 @@ namespace Wildwing.Environment.Vegetation
                     float treeDensity = config.forestTreeDensity * (1f - meadow) * (1f - 0.7f * rock)
                                       + config.meadowTreeDensity * meadow;
                     float shrubDensity = config.forestShrubDensity * (1f - meadow) + config.meadowShrubDensity * meadow;
+                    treeDensity = Mathf.Lerp(treeDensity, Mathf.Max(treeDensity, config.riparianTreeDensity), riparian);
+                    shrubDensity = Mathf.Lerp(shrubDensity, Mathf.Max(shrubDensity, config.riparianShrubDensity), riparian);
 
                     if (R() < treeDensity)
                     {
                         float coniferChance = Mathf.InverseLerp(config.coniferStart, config.coniferFull, alt);
                         coniferChance *= Mathf.Lerp(1f, 0.3f, meadow); // en pradera, sobre todo árboles sueltos de hoja ancha
+                        coniferChance *= 1f - 0.5f * riparian;         // ribera: más frondosas
                         Place(R() < coniferChance ? VegetationKind.Conifer : VegetationKind.Broadleaf, wx, wz, h);
                     }
                     else if (R() < shrubDensity)
@@ -823,6 +854,7 @@ namespace Wildwing.Environment.Vegetation
                             float gz = Mathf.Clamp(lz + (R() - 0.5f) * spacing, 0f, size.z);
                             float gh = terrainOrigin.y + td.GetInterpolatedHeight(gx / size.x, gz / size.z);
                             if (gh < water + config.shoreMargin) continue;
+                            if (rivers != null && rivers.IsBlocked(terrainOrigin.x + gx, terrainOrigin.z + gz)) continue; // nada en el agua
                             Place(VegetationKind.Grass, terrainOrigin.x + gx, terrainOrigin.z + gz, gh);
                         }
                     }

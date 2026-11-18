@@ -23,7 +23,7 @@ public class BirdCameraFollow : MonoBehaviour
 
     [FormerlySerializedAs("heightAboveBird")]
     [Tooltip("Altura por encima del pájaro (metros).")]
-    [SerializeField] private float height = 0.9f;
+    [SerializeField] private float height = 2f;
 
     [Tooltip("Punto al que mira, relativo al pájaro (en metros). Con Y ≈ 0.35 el pájaro queda centrado.")]
     [SerializeField] private Vector3 lookOffset = new Vector3(0f, 0.35f, 0f);

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b2e8c1f4a7d4e3b9c6a1d2f3e4b5a60, type: 3}
+  m_Name: RiverConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Environment.RiverConfig
+  enabledAtRuntime: 1
+  sceneNames:
+  - Wildwing
+  riverCount: 2
+  fallbackWaterLevel: 125
+  gridResolution: 512
+  minLakeArea: 6000
+  minCatchment: 10000
+  maxSourceAltitude: 0.45
+  maxChannelSlope: 45
+  maxCarveDepth: 6
+  riverLength: {x: 300, y: 1800}
+  minSeparation: 250
+  sourceWidth: 4
+  mouthWidth: 14
+  fullWidthCatchment: 300000
+  sourceTaperLength: 60
+  smoothingRadius: 14
+  sampleSpacing: 3
+  carveTerrain: 1
+  surfaceBelowGround: 0.6
+  bedDepth: 1.5
+  bankWidth: 14
+  bankSlope: 0.3
+  vegetationClearance: 2.5
+  influenceRadius: 40
+  foamDistance: 0.45
+  depthDistance: 2.2

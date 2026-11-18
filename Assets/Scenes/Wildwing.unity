@@ -27607,7 +27607,7 @@ MonoBehaviour:
   target: {fileID: 1783879313}
   distance: 3.6
   distanceBehind: 3.6
-  height: 0.9
+  height: 2
   heightAboveBird: 0.9
   lookOffset: {x: 0, y: 0.35, z: 0}
   yawSmoothing: 6
