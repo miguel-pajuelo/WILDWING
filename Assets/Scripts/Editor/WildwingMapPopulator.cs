@@ -126,6 +126,12 @@ namespace Wildwing.Editor
             CreateRiverRibbonObject();
         }
 
+        [MenuItem("Wildwing/Crear Borde del Mundo y Niebla (25m)", false, 36)]
+        public static void CreateWorldBoundaryMenu()
+        {
+            Wildwing.Environment.WorldBoundary.CreateWorldBoundaryInScene();
+        }
+
         private void OnEnable()
         {
             FindReferences();
@@ -320,6 +326,11 @@ namespace Wildwing.Editor
             if (GUILayout.Button("Limpiar Todo el Entorno Generado", GUILayout.Height(26)))
             {
                 ClearAllEnvironment();
+            }
+            GUI.backgroundColor = new Color(0.3f, 0.7f, 1f);
+            if (GUILayout.Button("🌲 Rendimiento SceneView: Panel de Placeholders y Culling", GUILayout.Height(26)))
+            {
+                TreePlaceholderManager.ShowWindow();
             }
             GUI.backgroundColor = Color.white;
 
