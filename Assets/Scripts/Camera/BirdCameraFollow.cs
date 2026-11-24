@@ -18,8 +18,8 @@ public class BirdCameraFollow : MonoBehaviour
 
     [Header("Posición respecto al pájaro")]
     [FormerlySerializedAs("distanceBehind")]
-    [Tooltip("Distancia detrás del pájaro (metros). Con 3.6m el pájaro se ve grande, nítido y cercano.")]
-    [SerializeField] private float distance = 3.6f;
+    [Tooltip("Distancia real (en línea recta) de la cámara al pájaro, en metros. Empieza a 6 m; la rueda del ratón la ajusta entre Min y Max.")]
+    [SerializeField] private float distance = 6f;
 
     [FormerlySerializedAs("heightAboveBird")]
     [Tooltip("Altura por encima del pájaro (metros).")]
@@ -121,7 +121,8 @@ public class BirdCameraFollow : MonoBehaviour
     {
         cam = GetComponent<Camera>();
 
-        if (distance <= 0.05f) distance = 3.6f;
+        distance = 6f; // siempre arranca a 6 m detrás del pájaro (ignora el valor serializado)
+        Debug.Log("[BirdCameraFollow] distance forzada a 6 m");
         if (height <= 0.05f) height = 0.9f;
         if (lookOffset == Vector3.zero) lookOffset = new Vector3(0f, 0.35f, 0f);
 
@@ -305,7 +306,10 @@ public class BirdCameraFollow : MonoBehaviour
 
         // Posición de la cámara en el mundo detrás del pájaro
         Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
-        Vector3 desiredPosition = target.position + yawRotation * new Vector3(0f, currentHeight, -distance);
+        // 'distance' es la distancia REAL (en línea recta) de la cámara al pájaro: la componente hacia atrás
+        // se calcula para que, sumada a la altura, el total sea exactamente 'distance' (6 m por defecto).
+        float backDistance = Mathf.Sqrt(Mathf.Max(distance * distance - currentHeight * currentHeight, 0.25f));
+        Vector3 desiredPosition = target.position + yawRotation * new Vector3(0f, currentHeight, -backDistance);
 
         // Punto de enfoque: la cámara enfoca SIEMPRE al pájaro
         Vector3 birdFocusPoint = target.position + lookOffset + Vector3.up * currentLookUp;

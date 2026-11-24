@@ -1,12 +1,68 @@
-# Módulo de Seguridad y Contraseña Gestual — WILDWING
+# WILDWING · Visión por Ordenador
 
 **Autores:** Jorge Ois y Miguel Pajuelo  
 **Asignatura:** Visión por Ordenador I (3º Grado en Ingeniería Matemática, Grupo B) — ICAI Comillas  
 **Tutor:** Luis Arias  
 
+Toda la parte de visión por ordenador de WILDWING vive en esta carpeta, separada del juego de Unity
+(que está en `Assets/`, `Packages/` y `ProjectSettings/`). Unity no importa nada de aquí: la cámara
+se procesa en Python y el resultado se envía al juego.
+
 ---
 
-## 📌 Descripción
+## 🗂️ Estructura
+
+```
+vision/
+├── run_security.py            # Punto de entrada: sistema de seguridad (clave gestual)
+├── requirements.txt
+├── wildwing_vision/           # Paquete Python
+│   ├── config.py              # Parámetros comunes (cámara, piel, clave, MediaPipe)
+│   ├── security/              # Sistema de seguridad
+│   │   ├── hand_detector.py   #   Conteo de dedos (visión clásica o MediaPipe)
+│   │   ├── security_fsm.py    #   Decodificador de la secuencia de 4 patrones
+│   │   └── hud_renderer.py    #   HUD del sistema de seguridad
+│   └── control/               # Control del pájaro (tracker, gestos de vuelo, envío a Unity) — en desarrollo
+│       └── protocol.py        #   Mensajes UDP visión → Unity (codificar, validar, contar aletazos)
+├── tools/
+│   └── fake_sender.py         # Manda controles a Unity sin cámara (probar la conexión)
+├── tests/                     # python -m unittest discover -s tests   (desde vision/)
+└── docs/
+    ├── protocolo_udp.md       # Contrato visión → Unity (formato y reglas del mensaje)
+    ├── guion/                 # Guión y material del proyecto de la asignatura
+    └── propuesta/             # Propuesta de proyecto (LaTeX, Overleaf, HTML)
+```
+
+| Dónde | Qué |
+| :--- | :--- |
+| `vision/` | Código Python de visión por ordenador y su documentación. |
+| `Assets/Scripts/Bird/Input/` (Unity) | Lado del juego que recibe el control: `BirdInputSource` y el futuro `UdpBirdInputSource`. |
+
+### Probar la conexión con Unity (sin cámara)
+
+1. En Unity, el pájaro necesita el componente `UdpBirdInputSource` asignado en el campo *Input Source* de `BirdController`
+   (el `KeyboardBirdInput` del mismo objeto queda como respaldo mientras no lleguen datos).
+2. Dale a Play y, desde `vision/`:
+
+```bash
+python -m tools.fake_sender            # guion: crucero, aleteo, planeo, giros, picado, freno, sin persona
+python -m tools.fake_sender --keys     # W A S D, Espacio = aletazo, F = picado, Q = salir
+```
+
+El recuadro de abajo a la izquierda en Unity pasa de `RESPALDO` a `CÁMARA` y muestra los valores recibidos.
+
+### Seguir solo los cambios de visión
+
+```bash
+git log --oneline -- vision/          # historial solo de visión
+git diff main -- vision/              # cambios de visión sin ver los del juego
+```
+
+Los commits de esta parte llevan el prefijo `feat(vision):` / `fix(vision):` y no deben mezclar archivos de `Assets/`.
+
+---
+
+## 🔐 Sistema de seguridad
 
 Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previa al simulador de vuelo en Unity. Exige que el usuario introduzca una secuencia de 4 patrones visuales consecutivos basados en el número de dedos alzados con la mano ($0 \le d \le 5$).
 
@@ -70,4 +126,4 @@ python vision/run_security.py
 La clave configurada por defecto es:
 $$\mathbf{PIN} = [3, \, 1, \, 4, \, 2]$$
 
-Puedes modificarla fácilmente en cualquier momento en el archivo [`vision/config.py`](config.py).
+Puedes modificarla fácilmente en cualquier momento en el archivo [`vision/wildwing_vision/config.py`](wildwing_vision/config.py).

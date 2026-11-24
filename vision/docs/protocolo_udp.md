@@ -1,0 +1,67 @@
+# Protocolo UDP visión → Unity (v1)
+
+Contrato entre la parte de visión (Python, `vision/`) y el juego (Unity, `Assets/`).
+Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada que no esté aquí.
+
+- Implementación de referencia (Python): [`wildwing_vision/control/protocol.py`](../wildwing_vision/control/protocol.py)
+- Receptor (Unity): `Assets/Scripts/Bird/Input/UdpBirdInputSource.cs` (rellena un `BirdInput`)
+
+## Transporte
+
+| | |
+| :--- | :--- |
+| Protocolo | UDP (sin conexión: si se pierde un paquete no pasa nada, llega el siguiente) |
+| Dirección | `127.0.0.1:5005` (mismo PC) |
+| Frecuencia | Un paquete por fotograma procesado (~30 Hz). También se envía si no hay persona (`tracking: false`). |
+| Formato | Un objeto JSON en UTF-8 por datagrama, sin saltos de línea, ≤ 512 bytes |
+
+## Mensaje
+
+```json
+{"v":1,"sid":48213,"seq":812,"t":27.153,"tracking":true,"forward":1.0,"turn":-0.42,"dive":0.0,"brake":0.0,"flaps":17,"gesture":"TURN"}
+```
+
+| Campo | Tipo | Rango | Significado |
+| :--- | :--- | :--- | :--- |
+| `v` | int | `1` | Versión del protocolo. Si no coincide, el receptor descarta el paquete. |
+| `sid` | int | 0 … 2³¹−1 | Id de sesión, aleatorio al arrancar el emisor. Si cambia, el emisor se ha reiniciado. |
+| `seq` | int | 0 … 2³²−1 | Contador de paquetes, +1 por paquete (vuelve a 0 al pasar de 2³²−1). |
+| `t` | float | ≥ 0 | Segundos (reloj monotónico del emisor) al capturar el fotograma. Solo para medir latencia/depurar. |
+| `tracking` | bool | | `true` si se está siguiendo a una persona. Con `false` todos los ejes van a 0. |
+| `forward` | float | 0 … 1 | `BirdInput.Forward`: planear (brazos extendidos y quietos). |
+| `turn` | float | −1 … 1 | `BirdInput.Turn`: −1 = el pájaro gira a la izquierda, 1 = a la derecha (el emisor ya corrige el espejo de la cámara). |
+| `dive` | float | 0 … 1 | `BirdInput.Dive`: picado (brazos pegados al torso). |
+| `brake` | float | 0 … 1 | `BirdInput.Brake`: freno (palmas hacia delante). |
+| `flaps` | int | 0 … 2³²−1 | **Total** de aletazos detectados desde que arrancó el emisor (ver abajo). |
+| `gesture` | string | ver abajo | Gesto dominante, solo informativo (HUD/depuración). Unity no lo usa para volar. |
+
+Valores de `gesture`: `NONE`, `GLIDE`, `FLAP`, `TURN`, `DIVE`, `BRAKE`.
+
+Si no hay ningún gesto (todo a 0), el pájaro hace lo mismo que con el teclado sin pulsar nada:
+vuela aleteando a velocidad de crucero.
+
+## Reglas del emisor (Python)
+
+1. `seq` sube 1 en cada paquete enviado.
+2. `flaps` sube 1 por cada aletazo detectado y **nunca baja** (salvo al dar la vuelta en 2³²).
+3. Los ejes se envían ya filtrados (suavizados) y recortados a su rango, con 3 decimales.
+4. Con `tracking: false` se envían `forward`, `turn`, `dive` y `brake` a 0 (los aletazos no se pierden: `flaps` mantiene su valor).
+
+## Reglas del receptor (Unity)
+
+1. **Paquetes inválidos** (JSON roto, `v` distinto, faltan campos): se ignoran.
+2. **Orden**: si `sid` es el mismo y `seq` no es más nuevo que el último aceptado, se ignora
+   (es más nuevo si `(seq − último) mod 2³²` está entre 1 y 2³¹).
+3. **Reinicio del emisor**: si llega un `sid` nuevo, se acepta y se olvida el estado anterior.
+4. **Aletazos**: `nuevos = (flaps − último_flaps) mod 2³²`.
+   - En el primer paquete de una sesión **no** se dispara ningún aletazo (solo se toma `flaps` como referencia).
+   - Los aletazos nuevos se acumulan (como mucho 3 en cola, para que un corte no provoque una ráfaga)
+     y `ReadInput()` devuelve `Flap = true` **una vez por aletazo** (uno por llamada).
+   - Así un paquete perdido nunca hace perder un aletazo: el siguiente trae el total.
+5. **Ejes**: se recortan otra vez a su rango por seguridad.
+6. **Sin datos**: si pasan más de 0.5 s sin paquetes válidos, se devuelve `BirdInput.None`
+   (o el control por teclado, si se ha configurado como respaldo).
+
+## Cambios del protocolo
+
+Cualquier cambio incompatible sube `v` y se actualiza a la vez este documento, `protocol.py` y el receptor de Unity.

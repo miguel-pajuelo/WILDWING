@@ -9,9 +9,9 @@ from typing import Tuple
 import cv2
 import numpy as np
 
-import config
-from hand_detector import HandDetectionResult
-from security_fsm import SecuritySequenceDecoder, SecurityState
+from .. import config
+from .hand_detector import HandDetectionResult
+from .security_fsm import SecuritySequenceDecoder, SecurityState
 
 
 class SecurityHudRenderer:

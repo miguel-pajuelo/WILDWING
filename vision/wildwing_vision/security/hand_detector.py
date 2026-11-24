@@ -17,7 +17,7 @@ from typing import Optional, Tuple, List
 import cv2
 import numpy as np
 
-import config
+from .. import config
 
 # =================================
 # IMPORTACIÓN DINÁMICA DE MEDIAPIPE 

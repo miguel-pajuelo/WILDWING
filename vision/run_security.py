@@ -19,10 +19,10 @@ import argparse
 import traceback
 import cv2
 
-import config
-from hand_detector import HandDetectorManager
-from security_fsm import SecuritySequenceDecoder, SecurityState
-from hud_renderer import SecurityHudRenderer
+from wildwing_vision import config
+from wildwing_vision.security.hand_detector import HandDetectorManager
+from wildwing_vision.security.security_fsm import SecuritySequenceDecoder, SecurityState
+from wildwing_vision.security.hud_renderer import SecurityHudRenderer
 
 
 def open_camera(index: int, width: int = config.FRAME_WIDTH, height: int = config.FRAME_HEIGHT):

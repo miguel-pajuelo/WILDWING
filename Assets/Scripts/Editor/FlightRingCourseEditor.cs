@@ -39,6 +39,19 @@ namespace Wildwing.Editor
 
             EditorGUILayout.Space(8);
 
+            if (GUILayout.Button("🏝️ Generar Circuito Tutorial (vuelta a la isla)", GUILayout.Height(32)))
+            {
+                if (EditorUtility.DisplayDialog("Circuito Tutorial",
+                        "Se borrarán los aros actuales de esta ruta y se creará el circuito tutorial completo. ¿Continuar?",
+                        "Generar", "Cancelar"))
+                {
+                    TutorialCircuitBuilder.Build(course);
+                    SceneView.RepaintAll();
+                }
+            }
+
+            EditorGUILayout.Space(4);
+
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("🎯 Auto-Alinear Rotaciones", GUILayout.Height(28)))
             {
@@ -313,33 +326,8 @@ namespace Wildwing.Editor
         {
             if (course.rings == null || course.rings.Count < 2) return;
 
-            Undo.RecordObjects(course.GetComponentsInChildren<Transform>(), "Align Ring Rotations");
-
-            for (int i = 0; i < course.rings.Count; i++)
-            {
-                FlightRing ring = course.rings[i];
-                if (ring == null) continue;
-
-                Vector3 forwardDir;
-                if (i < course.rings.Count - 1 && course.rings[i + 1] != null)
-                {
-                    forwardDir = (course.rings[i + 1].transform.position - ring.transform.position).normalized;
-                }
-                else if (i > 0 && course.rings[i - 1] != null)
-                {
-                    forwardDir = (ring.transform.position - course.rings[i - 1].transform.position).normalized;
-                }
-                else
-                {
-                    forwardDir = ring.transform.forward;
-                }
-
-                if (forwardDir.sqrMagnitude > 0.001f)
-                {
-                    ring.transform.rotation = Quaternion.LookRotation(forwardDir, Vector3.up);
-                }
-                EditorUtility.SetDirty(ring);
-            }
+            // Cada aro mira hacia donde llega el pájaro (desde el aro anterior): se ve de frente al acercarse.
+            TutorialCircuitBuilder.AlignRingsToApproach(course.rings);
         }
 
         private void ReverseCourse()

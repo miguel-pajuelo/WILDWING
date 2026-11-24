@@ -62,13 +62,13 @@ namespace Wildwing.Rings
         {
             currentTarget = target;
             isRouteActive = routeActive && target != null;
-            SetVisible(isRouteActive);
+            SetVisible(false);
         }
 
         public void SetRouteActive(bool active)
         {
             isRouteActive = active && currentTarget != null;
-            SetVisible(isRouteActive);
+            SetVisible(false);
         }
 
         private void SetVisible(bool visible)
@@ -84,13 +84,9 @@ namespace Wildwing.Rings
             if (bird == null) bird = FindAnyObjectByType<BirdController>();
             if (bird == null) return;
 
-            if (!isRouteActive || currentTarget == null)
-            {
-                SetVisible(false);
-                return;
-            }
-
-            SetVisible(true);
+            // Flecha naranja desactivada: siempre oculta.
+            SetVisible(false);
+            return;
 
             // Calcular posición anclada al pájaro (adelante, arriba y ligeramente a la derecha)
             Vector3 birdFwd = bird.transform.forward;

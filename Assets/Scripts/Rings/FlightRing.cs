@@ -39,6 +39,11 @@ namespace Wildwing.Rings
         [Range(2f, 30f)]
         public float detectionRadius = 12.0f;
 
+        [Header("Tutorial")]
+        [Tooltip("Consejo que se muestra en pantalla cuando este aro pasa a ser el objetivo (qué maniobra usar para llegar a él).")]
+        [TextArea(1, 3)]
+        public string hint = "";
+
         [Header("Efectos Visuales")]
         [Tooltip("Efecto de pulso suave cuando el aro es el objetivo activo.")]
         [SerializeField] private bool enablePulse = true;
@@ -77,9 +82,10 @@ namespace Wildwing.Rings
         private static readonly Color ColorNextOrange = new Color(1.0f, 0.52f, 0.05f, 1f);
         private static readonly Color EmissionNextOrange = new Color(2.8f, 1.2f, 0.12f, 1f);
 
-        // Aros futuros: tono cian / plata holográfico luminoso (en lugar de gris opaco muerto)
-        private static readonly Color ColorFutureGray = new Color(0.70f, 0.88f, 1.0f, 0.85f);
-        private static readonly Color EmissionFutureGray = new Color(0.40f, 0.75f, 1.3f, 1f);
+        // Aros futuros: gris pálido y apagado, solo para marcar el recorrido (sin partículas ni pulso).
+        // Un toque mínimo de emisión para que se distingan a lo lejos con la niebla.
+        private static readonly Color ColorFutureGray = new Color(0.80f, 0.81f, 0.83f, 0.6f);
+        private static readonly Color EmissionFutureGray = new Color(0.16f, 0.16f, 0.17f, 1f);
 
         private static readonly Color ColorFinishGold = new Color(1.0f, 0.84f, 0.15f, 1f);
         private static readonly Color EmissionFinishGold = new Color(3.0f, 2.4f, 0.4f, 1f);
@@ -127,12 +133,16 @@ namespace Wildwing.Rings
 
         public void SetRole(RingRole newRole)
         {
+            // Al cambiar de rol se descarta la posición previa del pájaro: si no, una posición antigua
+            // (de cuando el aro no se comprobaba) podría dar un falso cruce al activarse.
+            if (newRole != role) hasPrevBirdPos = false;
             role = newRole;
             UpdateVisuals();
         }
 
         public void SetVisible(bool visible)
         {
+            if (visible != isVisible) hasPrevBirdPos = false;
             isVisible = visible;
 
             if (torusRenderer != null) torusRenderer.enabled = visible;
@@ -141,7 +151,7 @@ namespace Wildwing.Rings
 
             if (directionParticles != null)
             {
-                if (visible && role != RingRole.Completed)
+                if (visible && role != RingRole.Completed && role != RingRole.Future)
                 {
                     if (!directionParticles.isPlaying) directionParticles.Play();
                 }
@@ -330,7 +340,7 @@ namespace Wildwing.Rings
             if (innerRenderer != null)
             {
                 Color innerCol = baseCol;
-                innerCol.a = (role == RingRole.Next || role == RingRole.Start || role == RingRole.Finish) ? 0.22f : 0.08f;
+                innerCol.a = (role == RingRole.Next || role == RingRole.Start || role == RingRole.Finish) ? 0.22f : 0.04f;
                 if (role == RingRole.Completed) innerCol.a = 0f;
 
                 Material innerMat = materialInnerField;
@@ -356,7 +366,8 @@ namespace Wildwing.Rings
                 var main = directionParticles.main;
                 main.startColor = baseCol;
 
-                if (role == RingRole.Completed || !isVisible)
+                // Embudo de partículas solo en el aro objetivo (verde / naranja / dorado), no en los grises
+                if (role == RingRole.Completed || role == RingRole.Future || !isVisible)
                 {
                     directionParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }

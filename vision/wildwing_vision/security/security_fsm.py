@@ -7,7 +7,7 @@ estabilidad temporal (antirrebote), el timeout de inactividad y el desbloqueo.
 import time
 from enum import Enum
 from typing import List, Optional
-import config
+from .. import config
 
 
 class SecurityState(Enum):
