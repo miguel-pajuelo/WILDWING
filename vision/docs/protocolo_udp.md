@@ -18,7 +18,7 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 ## Mensaje
 
 ```json
-{"v":1,"sid":48213,"seq":812,"t":27.153,"tracking":true,"forward":1.0,"turn":-0.42,"dive":0.0,"brake":0.0,"flaps":17,"gesture":"TURN"}
+{"v":1,"sid":48213,"seq":812,"t":27.153,"tracking":true,"forward":1.0,"turn":-0.42,"dive":0.0,"brake":0.0,"flaps":17,"gesture":"TURN","flap_power":0.8,"flap_aim":0.5}
 ```
 
 | Campo | Tipo | Rango | Significado |
@@ -34,6 +34,8 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 | `brake` | float | 0 … 1 | `BirdInput.Brake`: freno (palmas hacia delante). |
 | `flaps` | int | 0 … 2³²−1 | **Total** de aletazos detectados desde que arrancó el emisor (ver abajo). |
 | `gesture` | string | ver abajo | Gesto dominante, solo informativo (HUD/depuración). Unity no lo usa para volar. |
+| `flap_power` | float | 0.01 … 1 | *Opcional* (si falta, 1). Fuerza del último aletazo: amplitud del arco de los brazos. Teclado/ratón = siempre 1. |
+| `flap_aim` | float | −1 ó 0 … 1 | *Opcional* (si falta, −1). Dirección del aletazo según la postura de las manos: 0 recto (todo avance), 0.5 diagonal (normal), 1 vertical (todo subida). −1 = no se ven las manos → aletazo normal. |
 
 Valores de `gesture`: `NONE`, `GLIDE`, `FLAP`, `TURN`, `DIVE`, `BRAKE`.
 
@@ -61,6 +63,20 @@ vuela aleteando a velocidad de crucero.
 5. **Ejes**: se recortan otra vez a su rango por seguridad.
 6. **Sin datos**: si pasan más de 0.5 s sin paquetes válidos, se devuelve `BirdInput.None`
    (o el control por teclado, si se ha configurado como respaldo).
+
+## Canal de vídeo (vista previa en el juego)
+
+Aparte del control, `run_control.py` envía la imagen de la cámara (con el esqueleto y la caja del tracker ya
+dibujados) para que Unity la muestre arriba a la derecha (`VisionHud.cs`). Es solo visual: el control no depende de ella.
+
+| | |
+| :--- | :--- |
+| Dirección | `127.0.0.1:5006` (`run_control.py --video-port`, 0 = no enviar) |
+| Frecuencia | Como mucho 20 imágenes/s |
+| Datagrama | `"WWV"` + versión (1 byte, `1`) + nº de secuencia (uint32 big-endian) + JPEG (640 px de ancho) |
+| Tamaño | ≤ 60 000 bytes (si no cabe, el emisor baja la calidad del JPEG) |
+
+El receptor descarta datagramas con otra cabecera y fotogramas más viejos que el último mostrado.
 
 ## Cambios del protocolo
 

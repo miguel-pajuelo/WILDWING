@@ -14,7 +14,8 @@ se procesa en Python y el resultado se envía al juego.
 
 ```
 vision/
-├── run_security.py            # Punto de entrada: sistema de seguridad (clave gestual)
+├── run_control.py             # Punto de entrada: clave gestual + control del pájaro con la cámara → Unity
+├── run_security.py            # Solo el sistema de seguridad (clave gestual)
 ├── requirements.txt
 ├── wildwing_vision/           # Paquete Python
 │   ├── config.py              # Parámetros comunes (cámara, piel, clave, MediaPipe)
@@ -22,7 +23,14 @@ vision/
 │   │   ├── hand_detector.py   #   Conteo de dedos (visión clásica o MediaPipe)
 │   │   ├── security_fsm.py    #   Decodificador de la secuencia de 4 patrones
 │   │   └── hud_renderer.py    #   HUD del sistema de seguridad
-│   └── control/               # Control del pájaro (tracker, gestos de vuelo, envío a Unity) — en desarrollo
+│   └── control/               # Control del pájaro
+│       ├── pose_tracker.py    #   MediaPipe Pose: hombros, codos, muñecas + bounding box
+│       ├── gestures.py        #   Medidas de los brazos y reglas de gestos → forward/turn/dive/brake/aletazos
+│       ├── camera_stream.py   #   Captura en otro hilo (siempre el fotograma más reciente)
+│       ├── udp_sender.py      #   Envío a Unity
+│       ├── parent_watchdog.py #   Se cierra solo si Unity (el proceso que lo lanzó) desaparece
+│       ├── video_sender.py    #   Vista previa de la cámara (con esqueleto) para el HUD de Unity
+│       ├── control_hud.py     #   HUD: esqueleto, caja, gesto, ejes, FPS
 │       └── protocol.py        #   Mensajes UDP visión → Unity (codificar, validar, contar aletazos)
 ├── tools/
 │   └── fake_sender.py         # Manda controles a Unity sin cámara (probar la conexión)
@@ -37,6 +45,42 @@ vision/
 | :--- | :--- |
 | `vision/` | Código Python de visión por ordenador y su documentación. |
 | `Assets/Scripts/Bird/Input/` (Unity) | Lado del juego que recibe el control: `BirdInputSource` y el futuro `UdpBirdInputSource`. |
+
+### Volar con la cámara
+
+**Basta con darle a Play en Unity**: el juego engancha `UdpBirdInputSource` al pájaro y arranca solo
+`run_control.py` con el Python del entorno conda `voi-lab` (`VisionProcessLauncher`). Al parar Play se cierra
+(y si Unity se cierra de golpe, Python lo detecta con `--parent-pid` y libera la cámara). La salida de Python
+aparece en la Console de Unity con el prefijo `[Visión]`.
+
+Opciones en `Assets/Resources/WildwingFX/VisionLaunchConfig` (Inspector): arrancar o no al darle a Play,
+ruta de Python, pedir la clave gestual, abrir también la ventana de OpenCV, índice de cámara y argumentos extra.
+
+A mano (por ejemplo para probar sin Unity), desde `vision/` en el entorno `voi-lab`:
+
+```bash
+python run_control.py                  # pide la clave gestual y después controla el pájaro
+python run_control.py --skip-security  # directo al control
+```
+
+Ponte de frente a la cámara, con los hombros y las dos muñecas a la vista:
+
+| Gesto | Movimiento | En el pájaro |
+| :--- | :--- | :--- |
+| Crucero | Brazos relajados | Vuela aleteando a velocidad de crucero |
+| Planeo | Brazos en cruz, a la altura de los hombros y quietos | `forward` |
+| Giro | Bajar la mano del lado al que giras: el giro es proporcional a la diferencia de altura entre las muñecas | `turn` |
+| Aletazo | Bajar rápido los brazos abiertos (y volver a subirlos para el siguiente). Fuerza = lo largo que es el arco | `Flap` + fuerza (0, 1] |
+| Dirección del aletazo | Mano plana, palma abajo → **vertical** · intermedio → **diagonal** · palma de cara a la cámara (pulgar y meñique separados) → **recto** | dirección 0..1 |
+| Picado | Manos abajo, pegadas al cuerpo | `dive` |
+| Freno | Las dos manos por encima de los hombros, delante del cuerpo | `brake` |
+
+Dentro del juego, arriba a la derecha, se ve la cámara con tu esqueleto y debajo la acción que estás haciendo
+(`VisionHud`, lo añade `UdpBirdInputSource` automáticamente). Con `--no-window` no se abre la ventana de OpenCV
+y todo se ve en Unity (se sale con Ctrl+C).
+
+Teclas: `Q` salir · `L` bloquear (vuelve a pedir la clave) · `R` reiniciar gestos. Los umbrales están en
+`GestureConfig` (`wildwing_vision/control/gestures.py`), medidos en anchuras de hombros.
 
 ### Probar la conexión con Unity (sin cámara)
 

@@ -10,11 +10,9 @@ using Debug = UnityEngine.Debug;
 /// Control por visión: recibe por UDP lo que calcula el programa de Python (vision/) y lo convierte en BirdInput.
 /// Sigue el contrato de vision/docs/protocolo_udp.md (implementación de referencia: wildwing_vision/control/protocol.py).
 ///
-/// Uso:
-///   1. Añade este componente al pájaro.
-///   2. Arrástralo al campo "Input Source" de BirdController.
-///   3. (Opcional) "Fallback" = KeyboardBirdInput: se usa mientras no lleguen datos de la cámara.
-///      Si se deja vacío y hay un KeyboardBirdInput en el mismo objeto, se usa ese.
+/// Uso: no hace falta configurar nada. Al darle a Play, si el pájaro (BirdController) no tiene este componente,
+/// se le añade solo y pasa a ser su fuente de control, con el teclado como respaldo mientras no lleguen datos.
+/// Si se añade a mano en el Inspector, se respeta esa configuración (p. ej. otro puerto o otro "Fallback").
 ///
 /// La recepción va en un hilo aparte para no bloquear el juego; ReadInput() solo lee el último estado.
 /// </summary>
@@ -25,6 +23,29 @@ public class UdpBirdInputSource : BirdInputSource
     private const long HalfU32 = 1L << 31;
     private const int MaxPacketBytes = 512;
     private const int MaxPendingFlaps = 3;
+
+    /// <summary>Si es false, no se engancha solo al pájaro al darle a Play (queda solo el teclado).</summary>
+    public static bool AutoAttach = true;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void AttachToBirds()
+    {
+        if (!AutoAttach) return;
+        BirdController[] birds = FindObjectsByType<BirdController>();
+        if (birds.Length > 0) VisionProcessLauncher.EnsureExists(); // arranca run_control.py (VisionLaunchConfig)
+        foreach (BirdController bird in birds)
+        {
+            UdpBirdInputSource udp = bird.GetComponent<UdpBirdInputSource>();
+            if (udp == null)
+            {
+                // El teclado se queda como respaldo: UdpBirdInputSource lo usa mientras no llegan datos.
+                if (bird.GetComponent<KeyboardBirdInput>() == null) bird.gameObject.AddComponent<KeyboardBirdInput>();
+                udp = bird.gameObject.AddComponent<UdpBirdInputSource>();
+            }
+            bird.SetInputSource(udp);
+            Debug.Log($"UdpBirdInputSource: '{bird.name}' se controla con la cámara (teclado de respaldo).", bird);
+        }
+    }
 
     [Header("Conexión")]
     [Tooltip("Puerto UDP en el que escucha (el emisor de Python envía a 127.0.0.1:5005).")]
@@ -38,15 +59,19 @@ public class UdpBirdInputSource : BirdInputSource
     [Tooltip("Control que se usa mientras no lleguen datos (p. ej. KeyboardBirdInput). Vacío = el pájaro vuela solo a velocidad de crucero.")]
     [SerializeField] private BirdInputSource fallback;
 
-    [Header("Depuración")]
-    [Tooltip("Muestra en pantalla el estado de la conexión y los valores recibidos.")]
-    [SerializeField] private bool showDebugOverlay = true;
+    [Header("HUD")]
+    [Tooltip("Muestra arriba a la derecha la cámara del jugador y la acción que hace (añade VisionHud si no está).")]
+    [SerializeField] private bool showVisionHud = true;
+    [Tooltip("Muestra abajo a la izquierda los datos técnicos de la conexión (paquetes, ejes).")]
+    [SerializeField] private bool showPacketDebug = false;
 
     // ---- Estado compartido con el hilo de recepción (protegido por stateLock) ----
     private readonly object stateLock = new object();
     private BirdInput latestAxes;
     private bool latestTracking;
     private string latestGesture = "NONE";
+    private float latestFlapPower = 1f;  // fuerza del último aletazo (0..1]
+    private float latestFlapAim = -1f;   // 0 recto .. 1 vertical; < 0 = dirección normal
     private long lastPacketTicks = -1;   // Stopwatch.ElapsedTicks del último paquete válido
     private int pendingFlaps;
     private bool hasSession;
@@ -74,10 +99,35 @@ public class UdpBirdInputSource : BirdInputSource
         get { lock (stateLock) return latestGesture; }
     }
 
+    /// <summary>True si la persona está siendo seguida por la cámara (último paquete).</summary>
+    public bool IsTracking
+    {
+        get { lock (stateLock) return latestTracking; }
+    }
+
+    /// <summary>Fuerza (0..1] del último aletazo recibido.</summary>
+    public float LastFlapPower
+    {
+        get { lock (stateLock) return latestFlapPower; }
+    }
+
+    /// <summary>Dirección del aletazo (0 recto .. 1 vertical) o -1 si no se ven las manos.</summary>
+    public float FlapAim
+    {
+        get { lock (stateLock) return latestFlapAim; }
+    }
+
+    /// <summary>Últimos ejes recibidos (sin aletazo).</summary>
+    public BirdInput LatestAxes
+    {
+        get { lock (stateLock) return latestAxes; }
+    }
+
     private void Awake()
     {
         if (fallback == this) fallback = null;
         if (fallback == null) fallback = GetComponent<KeyboardBirdInput>();
+        if (showVisionHud && GetComponent<VisionHud>() == null) gameObject.AddComponent<VisionHud>();
     }
 
     private void OnEnable() => StartListening();
@@ -102,6 +152,9 @@ public class UdpBirdInputSource : BirdInputSource
             if (pendingFlaps > 0)
             {
                 result.Flap = true; // un aletazo por lectura (BirdController guarda el que llegue mientras aletea)
+                result.FlapStrength = latestFlapPower;
+                result.HasFlapAim = latestFlapAim >= 0f;
+                result.FlapAim = Mathf.Clamp01(latestFlapAim);
                 pendingFlaps--;
             }
             return result;
@@ -190,6 +243,8 @@ public class UdpBirdInputSource : BirdInputSource
         public float brake = float.NaN;
         public long flaps = -1;
         public string gesture = "NONE";
+        public float flap_power = float.NaN;  // opcional: si falta, aletazo a fuerza 1
+        public float flap_aim = -1f;          // opcional: si falta, dirección normal
     }
 
     private void HandleDatagram(byte[] data)
@@ -232,6 +287,8 @@ public class UdpBirdInputSource : BirdInputSource
                 Brake = Mathf.Clamp01(p.brake),
             };
             latestGesture = p.tracking ? p.gesture : "NONE";
+            latestFlapPower = IsFinite(p.flap_power) ? Mathf.Clamp(p.flap_power, 0.01f, 1f) : 1f;
+            latestFlapAim = p.tracking && IsFinite(p.flap_aim) && p.flap_aim >= 0f ? Mathf.Clamp01(p.flap_aim) : -1f;
             lastPacketTicks = clock.ElapsedTicks;
             packetsAccepted++;
         }
@@ -280,7 +337,7 @@ public class UdpBirdInputSource : BirdInputSource
 
     private void OnGUI()
     {
-        if (!showDebugOverlay) return;
+        if (!showPacketDebug) return;
 
         string text;
         lock (stateLock)

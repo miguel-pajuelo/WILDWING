@@ -61,6 +61,27 @@ class EncodeDecodeTests(unittest.TestCase):
                 with self.assertRaises(ProtocolError):
                     decode_packet(data)
 
+    def test_flap_power_and_aim_round_trip(self):
+        packet = ControlPacket(sid=1, seq=0, t=0.0, tracking=True, flaps=3, flap_power=0.42, flap_aim=0.75)
+        decoded = decode_packet(encode_packet(packet))
+        self.assertEqual((decoded.flap_power, decoded.flap_aim), (0.42, 0.75))
+
+    def test_flap_fields_are_optional(self):
+        decoded = decode_packet(_message())
+        self.assertEqual((decoded.flap_power, decoded.flap_aim), (1.0, -1.0))
+
+    def test_flap_power_never_zero_and_aim_clamped(self):
+        decoded = decode_packet(_message(flap_power=0.0, flap_aim=3.0))
+        self.assertGreater(decoded.flap_power, 0.0)
+        self.assertEqual(decoded.flap_aim, 1.0)
+        self.assertEqual(decode_packet(_message(flap_aim=-0.5)).flap_aim, -1.0)
+
+    def test_stream_remembers_last_flap_power(self):
+        stream = ControlPacketStream(sid=1)
+        stream.register_flap(strength=0.3)
+        self.assertEqual(stream.next_packet(flap_aim=None).flap_power, 0.3)
+        self.assertEqual(stream.next_packet(flap_aim=None).flap_aim, -1.0)
+
     def test_unknown_gesture_from_wire_is_ignored(self):
         self.assertEqual(decode_packet(_message(gesture="LOOP")).gesture, "NONE")
 

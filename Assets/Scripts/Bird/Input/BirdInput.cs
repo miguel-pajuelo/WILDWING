@@ -18,6 +18,18 @@ public struct BirdInput
     /// </summary>
     public bool Flap;
 
+    /// <summary>
+    /// (0..1] — Fuerza de ese aletazo. Teclado/ratón: siempre 1 (todo o nada). Cámara: amplitud del arco de los brazos.
+    /// 0 (sin rellenar) cuenta como 1.
+    /// </summary>
+    public float FlapStrength;
+
+    /// <summary>true si FlapAim trae una dirección; si no, el aletazo usa la mezcla normal de subida y avance.</summary>
+    public bool HasFlapAim;
+
+    /// <summary>0..1 — Dirección del aletazo: 0 = recto (todo avance), 0.5 = diagonal (normal), 1 = vertical (todo subida).</summary>
+    public float FlapAim;
+
     /// <summary>0..1 — Picado (Shift / brazos pegados al torso).</summary>
     public float Dive;
 

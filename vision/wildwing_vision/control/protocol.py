@@ -41,6 +41,9 @@ AXIS_RANGES = {
     "brake": (0.0, 1.0),
 }
 
+NO_AIM = -1.0
+MIN_FLAP_POWER = 0.01
+
 _REQUIRED_FIELDS = ("v", "sid", "seq", "t", "tracking", "forward", "turn", "dive", "brake", "flaps")
 
 
@@ -60,6 +63,8 @@ class ControlPacket:
     brake: float = 0.0
     flaps: int = 0
     gesture: str = "NONE"
+    flap_power: float = 1.0           # (0, 1] fuerza del último aletazo
+    flap_aim: float = NO_AIM          # 0 recto .. 1 vertical; NO_AIM (-1) = dirección por defecto
 
 
 def _clamp_axis(name: str, value: float) -> float:
@@ -68,6 +73,22 @@ def _clamp_axis(name: str, value: float) -> float:
     if math.isnan(value):
         return 0.0
     return round(min(hi, max(lo, value)), 3)
+
+
+def _clamp_power(value: float) -> float:
+    value = float(value)
+    if not math.isfinite(value):
+        return 1.0
+    return round(min(1.0, max(MIN_FLAP_POWER, value)), 3)
+
+
+def _clamp_aim(value: Optional[float]) -> float:
+    if value is None:
+        return NO_AIM
+    value = float(value)
+    if not math.isfinite(value) or value < 0.0:
+        return NO_AIM
+    return round(min(1.0, value), 3)
 
 
 def is_newer_seq(seq: int, last_seq: int) -> bool:
@@ -95,6 +116,8 @@ def encode_packet(packet: ControlPacket) -> bytes:
         **axes,
         "flaps": int(packet.flaps) % U32,
         "gesture": packet.gesture if tracking else "NONE",
+        "flap_power": _clamp_power(packet.flap_power),
+        "flap_aim": _clamp_aim(packet.flap_aim) if tracking else NO_AIM,
     }
     data = json.dumps(message, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(data) > MAX_PACKET_BYTES:
@@ -144,6 +167,12 @@ def decode_packet(data: bytes) -> ControlPacket:
     if gesture not in GESTURES:
         gesture = "NONE"  # informativo: un gesto desconocido no invalida el paquete
 
+    # Campos opcionales (si faltan: aletazo a fuerza 1 en la dirección por defecto)
+    flap_power = _clamp_power(_require_number(message, "flap_power")) if "flap_power" in message else 1.0
+    flap_aim = _clamp_aim(_require_number(message, "flap_aim")) if "flap_aim" in message else NO_AIM
+    if not tracking:
+        flap_aim = NO_AIM
+
     return ControlPacket(
         sid=_require_int(message, "sid", 0, MAX_SID),
         seq=_require_int(message, "seq", 0, U32 - 1),
@@ -151,6 +180,8 @@ def decode_packet(data: bytes) -> ControlPacket:
         tracking=tracking,
         flaps=_require_int(message, "flaps", 0, U32 - 1),
         gesture=gesture,
+        flap_power=flap_power,
+        flap_aim=flap_aim,
         **axes,
     )
 
@@ -163,15 +194,19 @@ class ControlPacketStream:
         self._clock = clock
         self._seq = 0
         self.flaps = 0
+        self.flap_power = 1.0
 
-    def register_flap(self, count: int = 1) -> None:
-        """Llamar una vez por cada aletazo detectado."""
+    def register_flap(self, count: int = 1, strength: float = 1.0) -> None:
+        """Llamar una vez por cada aletazo detectado, con su fuerza (0, 1]."""
         if count < 0:
             raise ValueError("count no puede ser negativo")
         self.flaps = (self.flaps + count) % U32
+        if count > 0:
+            self.flap_power = _clamp_power(strength)
 
     def next_packet(self, forward: float = 0.0, turn: float = 0.0, dive: float = 0.0, brake: float = 0.0,
-                    tracking: bool = True, gesture: str = "NONE", t: Optional[float] = None) -> ControlPacket:
+                    tracking: bool = True, gesture: str = "NONE", t: Optional[float] = None,
+                    flap_aim: Optional[float] = None) -> ControlPacket:
         packet = ControlPacket(
             sid=self.sid,
             seq=self._seq,
@@ -180,6 +215,8 @@ class ControlPacketStream:
             forward=forward, turn=turn, dive=dive, brake=brake,
             flaps=self.flaps,
             gesture=gesture,
+            flap_power=self.flap_power,
+            flap_aim=_clamp_aim(flap_aim),
         )
         self._seq = (self._seq + 1) % U32
         return packet
