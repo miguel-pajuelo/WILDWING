@@ -106,13 +106,13 @@ public class VisionProcessLauncher : MonoBehaviour
 
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string env = string.IsNullOrWhiteSpace(config.condaEnvironment) ? "voi-lab" : config.condaEnvironment;
-        foreach (string conda in new[] { "anaconda3", "miniconda3", "Anaconda3", "Miniconda3" })
+        foreach (string conda in new[] { ".conda", "anaconda3", "miniconda3", "Anaconda3", "Miniconda3", ".miniconda" })
         {
             string candidate = Path.Combine(home, conda, "envs", env, "python.exe");
             if (File.Exists(candidate)) return candidate;
         }
         string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-        foreach (string conda in new[] { "anaconda3", "miniconda3" })
+        foreach (string conda in new[] { "anaconda3", "miniconda3", "Anaconda3", "Miniconda3" })
         {
             string candidate = Path.Combine(programData, conda, "envs", env, "python.exe");
             if (File.Exists(candidate)) return candidate;
