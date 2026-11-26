@@ -283,10 +283,11 @@ public class BirdCameraFollow : MonoBehaviour
         lookYaw = 0f;
         lookPitch = 0f;
         timeSinceLastLookInput = 999f;
-        var headDevice = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        if (headDevice.isValid)
+        var subsystems = new System.Collections.Generic.List<UnityEngine.XR.XRInputSubsystem>();
+        SubsystemManager.GetSubsystems(subsystems);
+        for (int i = 0; i < subsystems.Count; i++)
         {
-            InputTracking.Recenter();
+            subsystems[i].TryRecenter();
         }
         Debug.Log("[BirdCameraFollow] Orientación de mirada recentrada.");
     }
@@ -347,8 +348,8 @@ public class BirdCameraFollow : MonoBehaviour
 
     private bool TryGetXRHeadRotation(out Quaternion rotation)
     {
-        var headDevice = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        if (headDevice.isValid && headDevice.TryGetFeatureValue(CommonUsages.deviceRotation, out rotation))
+        var headDevice = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
+        if (headDevice.isValid && headDevice.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out rotation))
         {
             return true;
         }
