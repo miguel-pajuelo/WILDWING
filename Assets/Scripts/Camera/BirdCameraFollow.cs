@@ -1,20 +1,42 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
+using UnityEngine.XR;
 
 /// <summary>
 /// Cámara de seguimiento en tercera persona desacoplada para simulación de vuelo y VR.
 ///  - Enfoque garantizado: la cámara SIEMPRE enfoca y encuadra al pájaro en el centro de la pantalla.
-///  - Distancia cercana y cinematográfica (3.6m por defecto) con zoom en tiempo real con la rueda del ratón.
+///  - Distancia cercana y cinematográfica (6m por defecto) con zoom en tiempo real con la rueda del ratón.
+///  - Modo VR Estereoscópico (Side-by-Side): divide la pantalla en ojo izquierdo y derecho con IPD ajustable,
+///    compatible al 100% con gafas VR de smartphone (VR KIX, Cardboard, VR Box) y streaming por USB/LAN.
+///  - Modo Primera Persona / Cabina: tecla 'C' para situarse en la cabeza del pájaro con vista inmersiva.
 ///  - Modo Guía (followGuide): coloca la cámara detrás del vector de trayectoria real (flight path) manteniendo
 ///    el pájaro perfectamente enfocado en todo momento.
-///  - Control de mirada libre (Head Tracking): ratón en PC (mantener clic derecho) y giroscopio New Input System.
-///  - Auto-recentrado suave hacia el pájaro tras soltar la vista.
+///  - Control de mirada libre (Head Tracking): ratón en PC, giroscopio en móvil y sensores HMD nativos (SteamVR / iVRy).
+///  - Auto-recentrado suave hacia el pájaro tras soltar la vista (o tecla 'R' / Backspace para recentrado instantáneo).
 ///  - FOV dinámico: el campo de visión se abre con la velocidad.
 /// </summary>
 public class BirdCameraFollow : MonoBehaviour
 {
     [SerializeField] private Transform target;
+
+    [Header("Modo VR Estereoscópico (Gafas de móvil / VR KIX / SBS)")]
+    [Tooltip("Activa la división de pantalla en dos ojos (Side-by-Side) para gafas VR de móvil. Alternable con la tecla 'V'.")]
+    [SerializeField] private bool sideBySideVR = false;
+
+    [Tooltip("Distancia interpupilar en metros (IPD). Media humana: 0.064 m (64 mm). Ajustable con las teclas '[' y ']'.")]
+    [Range(0.045f, 0.085f)]
+    [SerializeField] private float ipd = 0.064f;
+
+    [Tooltip("Permite alternar el modo VR pulsando la tecla 'V'.")]
+    [SerializeField] private bool enableVRToggleKey = true;
+
+    [Tooltip("Modo primera persona / vista de cabina (cámara situada en la cabeza del pájaro). Alternable con la tecla 'C'.")]
+    [SerializeField] private bool firstPersonMode = false;
+
+    [Tooltip("Offset relativo al pájaro en modo primera persona (metros).")]
+    [SerializeField] private Vector3 firstPersonOffset = new Vector3(0f, 0.22f, 0.38f);
 
     [Header("Posición respecto al pájaro")]
     [FormerlySerializedAs("distanceBehind")]
@@ -60,8 +82,8 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Referencia al marcador de rumbo (si se deja vacío se busca solo).")]
     [SerializeField] private FlightPathMarker guideMarker;
 
-    [Header("Mirada libre / Head Tracking (Ratón y Giroscopio)")]
-    [Tooltip("Permite girar la cabeza de forma independiente con el ratón o el giroscopio del móvil.")]
+    [Header("Mirada libre / Head Tracking (Ratón, Giroscopio y VR HMD)")]
+    [Tooltip("Permite girar la cabeza de forma independiente con el ratón, el giroscopio del móvil o el visor VR.")]
     [SerializeField] private bool enableFreeLook = true;
     [Tooltip("Sensibilidad de mirada con el ratón.")]
     [SerializeField] private float mouseSensitivity = 2f;
@@ -101,7 +123,13 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Suavizado de la transición del FOV.")]
     [SerializeField] private float fovSmoothing = 4f;
 
+    public bool IsSideBySideVR => sideBySideVR;
+    public bool IsFirstPersonMode => firstPersonMode;
+    public float IPD => ipd;
+    public static BirdCameraFollow Instance { get; private set; }
+
     private Camera cam;
+    private Camera rightEyeCam;
     private BirdController bird;
     private float currentYaw;
     private float currentHeight;
@@ -119,6 +147,7 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void Awake()
     {
+        Instance = this;
         cam = GetComponent<Camera>();
 
         distance = 6f; // siempre arranca a 6 m detrás del pájaro (ignora el valor serializado)
@@ -142,6 +171,16 @@ public class BirdCameraFollow : MonoBehaviour
             InputSystem.EnableDevice(UnityEngine.InputSystem.Gyroscope.current);
             hasGyro = true;
         }
+
+        if (sideBySideVR)
+        {
+            SetSideBySideVR(true);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void Start()
@@ -198,6 +237,132 @@ public class BirdCameraFollow : MonoBehaviour
         if (cam != null) cam.fieldOfView = fieldOfView;
     }
 
+    public void SetSideBySideVR(bool enable)
+    {
+        sideBySideVR = enable;
+        if (cam == null) cam = GetComponent<Camera>();
+
+        if (enable)
+        {
+            EnsureRightEyeCamera();
+            if (cam != null)
+            {
+                cam.rect = new Rect(0f, 0f, 0.5f, 1f);
+            }
+            if (rightEyeCam != null)
+            {
+                rightEyeCam.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+                rightEyeCam.gameObject.SetActive(true);
+                SyncRightEyeCameraProperties();
+            }
+            Debug.Log($"[BirdCameraFollow] Modo VR Estereoscópico ACTIVADO (IPD: {ipd * 1000f:F1} mm)");
+        }
+        else
+        {
+            if (cam != null)
+            {
+                cam.rect = new Rect(0f, 0f, 1f, 1f);
+            }
+            if (rightEyeCam != null)
+            {
+                rightEyeCam.gameObject.SetActive(false);
+            }
+            Debug.Log("[BirdCameraFollow] Modo VR Estereoscópico DESACTIVADO (Pantalla completa normal)");
+        }
+    }
+
+    public void SetFirstPersonMode(bool enable)
+    {
+        firstPersonMode = enable;
+        Debug.Log($"[BirdCameraFollow] Modo Primera Persona (Cabina): {(firstPersonMode ? "ACTIVADO" : "DESACTIVADO")}");
+    }
+
+    [ContextMenu("Recenter Head View")]
+    public void RecenterHeadView()
+    {
+        lookYaw = 0f;
+        lookPitch = 0f;
+        timeSinceLastLookInput = 999f;
+        var headDevice = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        if (headDevice.isValid)
+        {
+            InputTracking.Recenter();
+        }
+        Debug.Log("[BirdCameraFollow] Orientación de mirada recentrada.");
+    }
+
+    private void EnsureRightEyeCamera()
+    {
+        if (rightEyeCam != null) return;
+
+        Transform existing = transform.Find("VR_RightEyeCamera");
+        GameObject rightCamObj;
+        if (existing != null)
+        {
+            rightCamObj = existing.gameObject;
+        }
+        else
+        {
+            rightCamObj = new GameObject("VR_RightEyeCamera");
+            rightCamObj.transform.SetParent(transform, false);
+        }
+
+        rightEyeCam = rightCamObj.GetComponent<Camera>();
+        if (rightEyeCam == null)
+            rightEyeCam = rightCamObj.AddComponent<Camera>();
+
+        SyncRightEyeCameraProperties();
+    }
+
+    private void SyncRightEyeCameraProperties()
+    {
+        if (cam == null || rightEyeCam == null) return;
+
+        rightEyeCam.CopyFrom(cam);
+        rightEyeCam.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+        rightEyeCam.depth = cam.depth;
+
+        // NUNCA tener dos AudioListener en la misma escena (evitar advertencias de Unity y distorsión de audio)
+        AudioListener audio = rightEyeCam.GetComponent<AudioListener>();
+        if (audio != null) Destroy(audio);
+
+        // Copiar culling distances si existen
+        if (cam.layerCullDistances != null && cam.layerCullDistances.Length > 0)
+        {
+            rightEyeCam.layerCullDistances = (float[])cam.layerCullDistances.Clone();
+        }
+
+        // Configuración URP de la cámara del ojo derecho
+        var leftUrp = cam.GetComponent<UniversalAdditionalCameraData>();
+        if (leftUrp != null)
+        {
+            var rightUrp = rightEyeCam.GetComponent<UniversalAdditionalCameraData>();
+            if (rightUrp == null)
+                rightUrp = rightEyeCam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            rightUrp.renderPostProcessing = leftUrp.renderPostProcessing;
+            rightUrp.renderShadows = leftUrp.renderShadows;
+            rightUrp.antialiasing = leftUrp.antialiasing;
+        }
+    }
+
+    private bool TryGetXRHeadRotation(out Quaternion rotation)
+    {
+        var headDevice = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        if (headDevice.isValid && headDevice.TryGetFeatureValue(CommonUsages.deviceRotation, out rotation))
+        {
+            return true;
+        }
+        rotation = Quaternion.identity;
+        return false;
+    }
+
+    private static float NormalizeAngle(float angle)
+    {
+        while (angle > 180f) angle -= 360f;
+        while (angle < -180f) angle += 360f;
+        return angle;
+    }
+
     private float TargetYaw()
     {
         if (target == null) return currentYaw;
@@ -236,8 +401,42 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void Update()
     {
-        // 1) Zoom con rueda del ratón en tiempo real
-        if (enableScrollZoom && Mouse.current != null)
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            // 1) Alternar VR Side-by-Side con la tecla 'V'
+            if (enableVRToggleKey && kb.vKey.wasPressedThisFrame)
+            {
+                SetSideBySideVR(!sideBySideVR);
+            }
+
+            // 2) Alternar vista de cabina (primera persona) con la tecla 'C'
+            if (kb.cKey.wasPressedThisFrame)
+            {
+                SetFirstPersonMode(!firstPersonMode);
+            }
+
+            // 3) Ajuste de IPD en tiempo real con '[' y ']' (o coma y punto)
+            if (kb.leftBracketKey.wasPressedThisFrame || kb.commaKey.wasPressedThisFrame)
+            {
+                ipd = Mathf.Max(0.045f, ipd - 0.002f);
+                Debug.Log($"[BirdCameraFollow] IPD ajustado a {ipd * 1000f:F1} mm");
+            }
+            if (kb.rightBracketKey.wasPressedThisFrame || kb.periodKey.wasPressedThisFrame)
+            {
+                ipd = Mathf.Min(0.085f, ipd + 0.002f);
+                Debug.Log($"[BirdCameraFollow] IPD ajustado a {ipd * 1000f:F1} mm");
+            }
+
+            // 4) Recentrar mirada con tecla 'R' o Backspace
+            if (kb.rKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)
+            {
+                RecenterHeadView();
+            }
+        }
+
+        // 5) Zoom con rueda del ratón en tiempo real (solo en tercera persona)
+        if (!firstPersonMode && enableScrollZoom && Mouse.current != null)
         {
             float scroll = Mouse.current.scroll.ReadValue().y;
             if (Mathf.Abs(scroll) > 0.05f)
@@ -250,52 +449,63 @@ public class BirdCameraFollow : MonoBehaviour
 
         bool hasLookInput = false;
 
-        // 2) Giroscopio móvil (Cardboard) vía New Input System
-        var gyro = UnityEngine.InputSystem.Gyroscope.current;
-        if (hasGyro && gyro != null && gyro.enabled)
+        // Comprobar si hay orientación HMD de dispositivo XR (SteamVR / iVRy / OpenXR)
+        if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
         {
-            Vector3 gyroDelta = gyro.angularVelocity.ReadValue();
-            if (gyroDelta.sqrMagnitude > 0.02f)
-            {
-                lookPitch -= gyroDelta.x * Time.deltaTime * Mathf.Rad2Deg;
-                lookYaw -= gyroDelta.y * Time.deltaTime * Mathf.Rad2Deg;
-                hasLookInput = true;
-            }
-        }
-
-        // 3) Ratón en PC (clic derecho mantenido o libre)
-        Mouse mouse = Mouse.current;
-        bool isLookingWithMouse = !requireRightClickToLook || (mouse != null && mouse.rightButton.isPressed);
-
-        if (isLookingWithMouse && mouse != null)
-        {
-            Vector2 delta = mouse.delta.ReadValue();
-            if (delta.sqrMagnitude > 0.01f)
-            {
-                lookYaw += delta.x * mouseSensitivity * 0.1f;
-                lookPitch -= delta.y * mouseSensitivity * 0.1f;
-                hasLookInput = true;
-            }
-        }
-
-        // Clamping de límites de cabeza
-        lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
-        lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
-
-        // 4) Auto-recentrado suave si no hay interacción
-        if (hasLookInput)
-        {
-            timeSinceLastLookInput = 0f;
+            Vector3 euler = xrHeadRot.eulerAngles;
+            lookPitch = NormalizeAngle(euler.x);
+            lookYaw = NormalizeAngle(euler.y);
+            hasLookInput = true;
         }
         else
         {
-            timeSinceLastLookInput += Time.deltaTime;
-            var currentGyro = UnityEngine.InputSystem.Gyroscope.current;
-            bool gyroActive = hasGyro && currentGyro != null && currentGyro.enabled;
-            if (autoRecenter && timeSinceLastLookInput > recenterDelay && !gyroActive)
+            // 6) Giroscopio móvil (Cardboard / smartphone) vía New Input System
+            var gyro = UnityEngine.InputSystem.Gyroscope.current;
+            if (hasGyro && gyro != null && gyro.enabled)
             {
-                lookYaw = Mathf.MoveTowards(lookYaw, 0f, recenterSpeed * 25f * Time.deltaTime);
-                lookPitch = Mathf.MoveTowards(lookPitch, 0f, recenterSpeed * 25f * Time.deltaTime);
+                Vector3 gyroDelta = gyro.angularVelocity.ReadValue();
+                if (gyroDelta.sqrMagnitude > 0.02f)
+                {
+                    lookPitch -= gyroDelta.x * Time.deltaTime * Mathf.Rad2Deg;
+                    lookYaw -= gyroDelta.y * Time.deltaTime * Mathf.Rad2Deg;
+                    hasLookInput = true;
+                }
+            }
+
+            // 7) Ratón en PC (clic derecho mantenido o libre)
+            Mouse mouse = Mouse.current;
+            bool isLookingWithMouse = !requireRightClickToLook || (mouse != null && mouse.rightButton.isPressed);
+
+            if (isLookingWithMouse && mouse != null)
+            {
+                Vector2 delta = mouse.delta.ReadValue();
+                if (delta.sqrMagnitude > 0.01f)
+                {
+                    lookYaw += delta.x * mouseSensitivity * 0.1f;
+                    lookPitch -= delta.y * mouseSensitivity * 0.1f;
+                    hasLookInput = true;
+                }
+            }
+
+            // Clamping de límites de cabeza
+            lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
+            lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
+
+            // 8) Auto-recentrado suave si no hay interacción (y no estamos usando giroscopio)
+            if (hasLookInput)
+            {
+                timeSinceLastLookInput = 0f;
+            }
+            else
+            {
+                timeSinceLastLookInput += Time.deltaTime;
+                var currentGyro = UnityEngine.InputSystem.Gyroscope.current;
+                bool gyroActive = hasGyro && currentGyro != null && currentGyro.enabled;
+                if (autoRecenter && timeSinceLastLookInput > recenterDelay && !gyroActive)
+                {
+                    lookYaw = Mathf.MoveTowards(lookYaw, 0f, recenterSpeed * 25f * Time.deltaTime);
+                    lookPitch = Mathf.MoveTowards(lookPitch, 0f, recenterSpeed * 25f * Time.deltaTime);
+                }
             }
         }
     }
@@ -304,25 +514,62 @@ public class BirdCameraFollow : MonoBehaviour
     {
         if (target == null) return;
 
-        // Posición de la cámara en el mundo detrás del pájaro
-        Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
-        // 'distance' es la distancia REAL (en línea recta) de la cámara al pájaro: la componente hacia atrás
-        // se calcula para que, sumada a la altura, el total sea exactamente 'distance' (6 m por defecto).
-        float backDistance = Mathf.Sqrt(Mathf.Max(distance * distance - currentHeight * currentHeight, 0.25f));
-        Vector3 desiredPosition = target.position + yawRotation * new Vector3(0f, currentHeight, -backDistance);
-
-        // Punto de enfoque: la cámara enfoca SIEMPRE al pájaro
-        Vector3 birdFocusPoint = target.position + lookOffset + Vector3.up * currentLookUp;
-
-        transform.position = ResolveCameraCollision(birdFocusPoint, desiredPosition);
-
-        Vector3 lookDir = birdFocusPoint - transform.position;
-        if (lookDir.sqrMagnitude < 0.001f) lookDir = transform.forward;
-        Quaternion baseLookRotation = Quaternion.LookRotation(lookDir, Vector3.up);
-
-        // Aplicar la mirada libre de la cabeza sobre la orientación base
+        Vector3 rigCenter;
+        Quaternion rigRotation;
         Quaternion headLook = Quaternion.Euler(lookPitch, lookYaw, 0f);
-        transform.rotation = baseLookRotation * headLook;
+
+        if (firstPersonMode)
+        {
+            // Vista de cabina / primera persona en la cabeza del pájaro
+            rigCenter = target.TransformPoint(firstPersonOffset);
+            Quaternion baseLookRotation = target.rotation;
+            rigRotation = baseLookRotation * headLook;
+        }
+        else
+        {
+            // Vista de seguimiento en tercera persona desacoplada con enfoque centrado al pájaro
+            Quaternion yawRotation = Quaternion.Euler(0f, currentYaw, 0f);
+            float backDistance = Mathf.Sqrt(Mathf.Max(distance * distance - currentHeight * currentHeight, 0.25f));
+            Vector3 desiredPosition = target.position + yawRotation * new Vector3(0f, currentHeight, -backDistance);
+
+            // Punto de enfoque: la cámara enfoca SIEMPRE al pájaro
+            Vector3 birdFocusPoint = target.position + lookOffset + Vector3.up * currentLookUp;
+
+            rigCenter = ResolveCameraCollision(birdFocusPoint, desiredPosition);
+
+            Vector3 lookDir = birdFocusPoint - rigCenter;
+            if (lookDir.sqrMagnitude < 0.001f) lookDir = transform.forward;
+            Quaternion baseLookRotation = Quaternion.LookRotation(lookDir, Vector3.up);
+
+            // Aplicar la mirada libre de la cabeza sobre la orientación base
+            rigRotation = baseLookRotation * headLook;
+        }
+
+        if (sideBySideVR && rightEyeCam != null && rightEyeCam.gameObject.activeSelf)
+        {
+            // Modo VR Estereoscópico:
+            // Desplazar ojo izquierdo -halfIPD y ojo derecho +halfIPD
+            Vector3 eyeOffset = rigRotation * (Vector3.right * (ipd * 0.5f));
+            transform.position = rigCenter - eyeOffset;
+            transform.rotation = rigRotation;
+
+            // Ojo derecho posicionado a +ipd en espacio local del ojo izquierdo
+            rightEyeCam.transform.localPosition = new Vector3(ipd, 0f, 0f);
+            rightEyeCam.transform.localRotation = Quaternion.identity;
+
+            if (cam != null)
+            {
+                rightEyeCam.fieldOfView = cam.fieldOfView;
+                rightEyeCam.nearClipPlane = cam.nearClipPlane;
+                rightEyeCam.farClipPlane = cam.farClipPlane;
+            }
+        }
+        else
+        {
+            // Modo monoscópico estándar
+            transform.position = rigCenter;
+            transform.rotation = rigRotation;
+        }
     }
 
     /// <summary>
@@ -402,8 +649,6 @@ public class BirdCameraFollow : MonoBehaviour
         currentHeight = Mathf.SmoothDamp(currentHeight, targetHeight, ref heightVelocity, pitchEffectSmoothTime);
         currentLookUp = Mathf.SmoothDamp(currentLookUp, targetLookUp, ref lookUpVelocity, pitchEffectSmoothTime);
 
-        ApplyTransform();
-
         // FOV Dinámico: se ensancha con la velocidad para sensación de velocidad/túnel de viento
         if (cam != null)
         {
@@ -414,5 +659,7 @@ public class BirdCameraFollow : MonoBehaviour
             }
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1f - Mathf.Exp(-fovSmoothing * Time.deltaTime));
         }
+
+        ApplyTransform();
     }
 }

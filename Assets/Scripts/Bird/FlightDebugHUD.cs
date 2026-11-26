@@ -92,8 +92,17 @@ public class FlightDebugHUD : MonoBehaviour
             ? $" | G-Assist: {bird.GroundAssistTimer:F1}s (g={bird.GroundAssistGravity:0.#})"
             : "";
 
+        string vrModeStr = "";
+        if (BirdCameraFollow.Instance != null)
+        {
+            if (BirdCameraFollow.Instance.IsSideBySideVR)
+                vrModeStr = $" | VR SBS ({BirdCameraFollow.Instance.IPD * 1000f:F0}mm)";
+            if (BirdCameraFollow.Instance.IsFirstPersonMode)
+                vrModeStr += " [Cabina]";
+        }
+
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}  [F1]";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [F1] [V: VR] [C: Cabina]";
     }
 
     private void InitStyles()
@@ -119,14 +128,32 @@ public class FlightDebugHUD : MonoBehaviour
 
         InitStyles();
 
+        bool isSBS = BirdCameraFollow.Instance != null && BirdCameraFollow.Instance.IsSideBySideVR;
+
+        if (isSBS)
+        {
+            // Ojo izquierdo (mitad izquierda de la pantalla en las gafas VR)
+            DrawHudAt(24f);
+
+            // Ojo derecho (mitad derecha de la pantalla en las gafas VR)
+            DrawHudAt(Screen.width * 0.5f + 24f);
+        }
+        else
+        {
+            DrawHudAt(16f);
+        }
+    }
+
+    private void DrawHudAt(float x)
+    {
         float y = 14f;
-        DrawShadowedText(16, y, fpsLine);
+        DrawShadowedText(x, y, fpsLine);
         y += 18f;
 
         if (!showHUD || bird == null) return;
 
-        DrawShadowedText(16, y, line1);
-        DrawShadowedText(16, y + 18f, line2);
+        DrawShadowedText(x, y, line1);
+        DrawShadowedText(x, y + 18f, line2);
     }
 
     private void DrawShadowedText(float x, float y, string text)
