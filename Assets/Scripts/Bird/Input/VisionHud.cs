@@ -175,10 +175,13 @@ public class VisionHud : MonoBehaviour
 
     private ActionInfo CurrentAction(bool videoFresh, bool controlFresh)
     {
+        if (source != null && source.IsKeyboardOnlyMode)
+            return new ActionInfo { title = "SOLO TECLADO", subtitle = "Pulsa 'K' para alternar a gestos", color = new Color(0.25f, 0.55f, 0.9f) };
+
         if (controlFresh)
         {
             if (!source.IsTracking)
-                return new ActionInfo { title = "SIN PERSONA", subtitle = "Ponte de frente, con los brazos a la vista", color = new Color(0.85f, 0.25f, 0.25f) };
+                return new ActionInfo { title = "TECLADO ACTIVO", subtitle = "Ponte frente a la cámara para gestos o vuela con teclado", color = new Color(0.85f, 0.55f, 0.25f) };
 
             BirdInput axes = source.LatestAxes;
             switch (source.CurrentGesture)

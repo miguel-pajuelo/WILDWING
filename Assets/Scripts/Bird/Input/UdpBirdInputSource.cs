@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
@@ -58,6 +59,15 @@ public class UdpBirdInputSource : BirdInputSource
     [Header("Respaldo")]
     [Tooltip("Control que se usa mientras no lleguen datos (p. ej. KeyboardBirdInput). Vacío = el pájaro vuela solo a velocidad de crucero.")]
     [SerializeField] private BirdInputSource fallback;
+
+    [Header("Control Híbrido / Teclado")]
+    [Tooltip("Permite que el teclado siempre funcione y tenga prioridad incluso cuando la cámara esté enviando datos.")]
+    [SerializeField] private bool allowKeyboardOverride = true;
+    [Tooltip("Fuerza el control por teclado exclusivo (desactiva las órdenes de la cámara). Alternable con la tecla K.")]
+    [SerializeField] private bool keyboardOnlyMode = false;
+
+    public bool IsKeyboardOnlyMode => keyboardOnlyMode;
+    public void SetKeyboardOnlyMode(bool enabled) => keyboardOnlyMode = enabled;
 
     [Header("HUD")]
     [Tooltip("Muestra arriba a la derecha la cámara del jugador y la acción que hace (añade VisionHud si no está).")]
@@ -134,29 +144,72 @@ public class UdpBirdInputSource : BirdInputSource
 
     private void OnDisable() => StopListening();
 
+    private void Update()
+    {
+        Keyboard kb = Keyboard.current;
+        if (kb != null && kb.kKey.wasPressedThisFrame)
+        {
+            keyboardOnlyMode = !keyboardOnlyMode;
+            Debug.Log($"<color=#00FF88><b>[UdpBirdInputSource] Modo de control: {(keyboardOnlyMode ? "SOLO TECLADO (cámara ignorada)" : "GESTOS DE CÁMARA + TECLADO (Híbrido)")}</b></color>");
+        }
+    }
+
     public override BirdInput ReadInput()
     {
-        // El respaldo se lee siempre, para que no se le acumulen eventos (p. ej. un Espacio pulsado
-        // mientras manda la cámara no debe dispararse más tarde).
+        // El respaldo (teclado) se lee siempre para no acumular eventos
         BirdInput fallbackInput = fallback != null ? fallback.ReadInput() : BirdInput.None;
+
+        if (keyboardOnlyMode)
+        {
+            return fallbackInput;
+        }
 
         lock (stateLock)
         {
-            if (!HasFreshData())
+            // Si no hay datos de cámara o la cámara no detecta una postura válida, manda el teclado al 100%
+            if (!HasFreshData() || !latestTracking)
             {
                 pendingFlaps = 0;
                 return fallbackInput;
             }
 
-            BirdInput result = latestTracking ? latestAxes : BirdInput.None;
+            // Empezamos con las órdenes de visión recibidas
+            BirdInput result = latestAxes;
             if (pendingFlaps > 0)
             {
-                result.Flap = true; // un aletazo por lectura (BirdController guarda el que llegue mientras aletea)
+                result.Flap = true; // un aletazo por lectura
                 result.FlapStrength = latestFlapPower;
                 result.HasFlapAim = latestFlapAim >= 0f;
                 result.FlapAim = Mathf.Clamp01(latestFlapAim);
                 pendingFlaps--;
             }
+
+            // Control Híbrido: Si el jugador pulsa teclas físicas, tienen efecto inmediato
+            if (allowKeyboardOverride)
+            {
+                if (fallbackInput.Flap)
+                {
+                    result.Flap = true;
+                    result.FlapStrength = Mathf.Max(result.FlapStrength, fallbackInput.FlapStrength);
+                }
+                if (fallbackInput.Forward > 0.05f)
+                {
+                    result.Forward = Mathf.Max(result.Forward, fallbackInput.Forward);
+                }
+                if (Mathf.Abs(fallbackInput.Turn) > 0.05f)
+                {
+                    result.Turn = fallbackInput.Turn;
+                }
+                if (fallbackInput.Dive > 0.05f)
+                {
+                    result.Dive = Mathf.Max(result.Dive, fallbackInput.Dive);
+                }
+                if (fallbackInput.Brake > 0.05f)
+                {
+                    result.Brake = Mathf.Max(result.Brake, fallbackInput.Brake);
+                }
+            }
+
             return result;
         }
     }

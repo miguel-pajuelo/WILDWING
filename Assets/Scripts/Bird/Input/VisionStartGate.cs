@@ -57,7 +57,13 @@ public class VisionStartGate : MonoBehaviour
 
         Keyboard kb = Keyboard.current;
         if (allowKeyboardSkip && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
-            Release("Enter: se juega con el teclado");
+        {
+            if (source != null)
+            {
+                source.SetKeyboardOnlyMode(true);
+            }
+            Release("Enter: se juega con el teclado (pulsa 'K' para alternar a gestos)");
+        }
     }
 
     private void Release(string reason)
