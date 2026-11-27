@@ -144,6 +144,10 @@ public class BirdCameraFollow : MonoBehaviour
     public bool IsSideBySideVR => sideBySideVR;
     public bool IsFirstPersonMode => firstPersonMode;
     public float IPD => ipd;
+    public float LookYaw => lookYaw;
+    public float LookPitch => lookPitch;
+    public Vector3 LatestHyperImuReading => latestHyperImuReading;
+    public bool IsReceivingHyperIMU => (hyperImuPacketCount > 0 && timeSinceLastLookInput < 1.0f);
     public static BirdCameraFollow Instance { get; private set; }
 
     private Camera cam;
@@ -205,11 +209,19 @@ public class BirdCameraFollow : MonoBehaviour
             hasGyro = true;
         }
 
+        enableHyperIMU = true;
+        if (hyperImuPort <= 0) hyperImuPort = 5555;
+
         if (sideBySideVR)
         {
             SetSideBySideVR(true);
         }
 
+        StartHyperIMU();
+    }
+
+    private void OnEnable()
+    {
         StartHyperIMU();
     }
 
@@ -221,10 +233,14 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void StartHyperIMU()
     {
-        if (!enableHyperIMU || hyperImuRunning) return;
+        enableHyperIMU = true;
+        if (hyperImuPort <= 0) hyperImuPort = 5555;
+        if (hyperImuRunning) return;
         try
         {
-            hyperImuClient = new UdpClient(hyperImuPort);
+            hyperImuClient = new UdpClient();
+            hyperImuClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            hyperImuClient.Client.Bind(new IPEndPoint(IPAddress.Any, hyperImuPort));
             hyperImuRunning = true;
             hyperImuThread = new Thread(HyperImuReceiveLoop)
             {
@@ -232,7 +248,7 @@ public class BirdCameraFollow : MonoBehaviour
                 Name = "HyperIMU_Receiver"
             };
             hyperImuThread.Start();
-            Debug.Log($"[BirdCameraFollow] Escuchando giroscopio de HyperIMU en UDP puerto {hyperImuPort}...");
+            Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Escuchando giroscopio de HyperIMU en UDP puerto {hyperImuPort}...</b></color>");
         }
         catch (Exception ex)
         {
@@ -631,11 +647,11 @@ public class BirdCameraFollow : MonoBehaviour
             }
             hasLookInput = true;
 
-            // Log periódico en consola (cada 1.5 s) para confirmar que siguen llegando datos
-            if (Time.time >= nextHyperImuLogTime)
+            // Log en consola para confirmar la recepción
+            if (hyperImuPacketCount <= 5 || Time.time >= nextHyperImuLogTime)
             {
-                nextHyperImuLogTime = Time.time + 1.5f;
-                Debug.Log($"[HyperIMU] Giro activo -> Mirada actual: Yaw={lookYaw:F1}°, Pitch={lookPitch:F1}° | Lectura móvil: ({imuReading.x:F2}, {imuReading.y:F2}, {imuReading.z:F2})");
+                nextHyperImuLogTime = Time.time + 1.0f;
+                Debug.Log($"<color=#00FF88><b>[HyperIMU] Giro activo (#{hyperImuPacketCount}) -> Mirada: Yaw={lookYaw:F1}°, Pitch={lookPitch:F1}° | Móvil: (Yaw={rawYaw:F1}°, Pitch={rawPitch:F1}°)</b></color>");
             }
         }
         else if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
