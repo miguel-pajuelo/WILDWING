@@ -78,6 +78,13 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Tiempo (s) que tarda la cámara en cambiar de altura al subir/picar.")]
     [SerializeField] private float pitchEffectSmoothTime = 0.25f;
 
+    public enum HyperImuOrientation
+    {
+        LandscapeLeft,   // USB a la derecha (eje largo horizontal, cabeceo = Roll del móvil)
+        LandscapeRight,  // USB a la izquierda (eje largo horizontal, cabeceo = -Roll del móvil)
+        Portrait         // Móvil en vertical (cabeceo = Pitch del móvil)
+    }
+
     [Header("Seguimiento de Guía / Trayectoria")]
     [Tooltip("Si se activa, la posición de la cámara se coloca detrás de la trayectoria de vuelo (guía) en vez del cuerpo, pero SIEMPRE enfocando al pájaro.")]
     [SerializeField] private bool followGuide = false;
@@ -115,8 +122,10 @@ public class BirdCameraFollow : MonoBehaviour
     [SerializeField] private bool invertHyperImuYaw = false;
     [Tooltip("Invertir el cabeceo vertical (mirar arriba / abajo).")]
     [SerializeField] private bool invertHyperImuPitch = false;
-    [Tooltip("Intercambiar ejes (necesario si el móvil va en horizontal / landscape dentro del visor).")]
-    [SerializeField] private bool swapHyperImuLandscape = true;
+    [Tooltip("Modo de orientación del móvil dentro del visor VR KIX.")]
+    [SerializeField] private HyperImuOrientation hyperImuOrientation = HyperImuOrientation.LandscapeLeft;
+    [Tooltip("Tiempo de suavizado (s) para eliminar tirones y saltos bruscos entre paquetes de 100ms.")]
+    [Range(0.01f, 0.2f)] [SerializeField] private float hyperImuSmoothTime = 0.05f;
 
     [Header("Colisión de cámara (no atravesar terreno ni árboles)")]
     [Tooltip("Acerca la cámara al pájaro si hay terreno, rocas o árboles entre ambos.")]
@@ -146,6 +155,7 @@ public class BirdCameraFollow : MonoBehaviour
     public float IPD => ipd;
     public float LookYaw => lookYaw;
     public float LookPitch => lookPitch;
+    public HyperImuOrientation CurrentOrientation => hyperImuOrientation;
     public Vector3 LatestHyperImuReading => latestHyperImuReading;
     public bool IsReceivingHyperIMU => (hyperImuPacketCount > 0 && timeSinceLastLookInput < 1.0f);
     public static BirdCameraFollow Instance { get; private set; }
@@ -164,6 +174,10 @@ public class BirdCameraFollow : MonoBehaviour
     // Mirada libre
     private float lookYaw;
     private float lookPitch;
+    private float targetLookYaw;
+    private float targetLookPitch;
+    private float yawSmoothVelocity;
+    private float pitchSmoothVelocity;
     private float timeSinceLastLookInput;
     private bool hasGyro;
 
@@ -174,8 +188,9 @@ public class BirdCameraFollow : MonoBehaviour
     private Vector3 latestHyperImuReading;
     private bool hasNewHyperImuData;
     private readonly object hyperImuLock = new object();
-    private bool hyperImuHasOrigin = false;
-    private Vector3 hyperImuOrigin = Vector3.zero;
+    private bool hasTareOrigin = false;
+    private float tareAzimuth = 0f;
+    private float tarePitch = 0f;
     private int hyperImuPacketCount = 0;
     private float nextHyperImuLogTime = 0f;
     private bool firstPacketLogged = false;
@@ -392,30 +407,48 @@ public class BirdCameraFollow : MonoBehaviour
         sideBySideVR = enable;
         if (cam == null) cam = GetComponent<Camera>();
 
+        var leftUrp = cam != null ? cam.GetComponent<UniversalAdditionalCameraData>() : null;
+
         if (enable)
         {
             EnsureRightEyeCamera();
             if (cam != null)
             {
                 cam.rect = new Rect(0f, 0f, 0.5f, 1f);
+                cam.depth = 0; // Ojo izquierdo dibuja primero
             }
             if (rightEyeCam != null)
             {
                 rightEyeCam.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+                rightEyeCam.depth = 1; // Ojo derecho dibuja segundo de forma secuencial
                 rightEyeCam.gameObject.SetActive(true);
                 SyncRightEyeCameraProperties();
             }
-            Debug.Log($"[BirdCameraFollow] Modo VR Estereoscópico ACTIVADO (IPD: {ipd * 1000f:F1} mm)");
+
+            // En Intel Iris Xe con viewports divididos SBS:
+            // El blit de post-processing de URP sobre viewports no completos causa fallo en D3D11 swapchain.
+            // Desactivar post-processing en modo VR garantiza máxima estabilidad (sin crashes de DirectX) y 60 FPS estables.
+            if (leftUrp != null)
+            {
+                leftUrp.renderPostProcessing = false;
+            }
+
+            Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Modo VR Estereoscópico ACTIVADO (IPD: {ipd * 1000f:F1} mm)</b></color>");
         }
         else
         {
             if (cam != null)
             {
                 cam.rect = new Rect(0f, 0f, 1f, 1f);
+                cam.depth = 0;
             }
             if (rightEyeCam != null)
             {
                 rightEyeCam.gameObject.SetActive(false);
+            }
+            if (leftUrp != null)
+            {
+                leftUrp.renderPostProcessing = true;
             }
             Debug.Log("[BirdCameraFollow] Modo VR Estereoscópico DESACTIVADO (Pantalla completa normal)");
         }
@@ -424,23 +457,59 @@ public class BirdCameraFollow : MonoBehaviour
     public void SetFirstPersonMode(bool enable)
     {
         firstPersonMode = enable;
-        Debug.Log($"[BirdCameraFollow] Modo Primera Persona (Cabina): {(firstPersonMode ? "ACTIVADO" : "DESACTIVADO")}");
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Modo Primera Persona (Cabina): {(firstPersonMode ? "ACTIVADO" : "DESACTIVADO")}</b></color>");
     }
 
     [ContextMenu("Recenter Head View")]
     public void RecenterHeadView()
     {
+        hasTareOrigin = false;
+        targetLookYaw = 0f;
+        targetLookPitch = 0f;
         lookYaw = 0f;
         lookPitch = 0f;
+        yawSmoothVelocity = 0f;
+        pitchSmoothVelocity = 0f;
         timeSinceLastLookInput = 999f;
-        hyperImuHasOrigin = false;
         var subsystems = new System.Collections.Generic.List<UnityEngine.XR.XRInputSubsystem>();
         SubsystemManager.GetSubsystems(subsystems);
         for (int i = 0; i < subsystems.Count; i++)
         {
             subsystems[i].TryRecenter();
         }
-        Debug.Log("[BirdCameraFollow] Orientación de mirada recentrada.");
+        Debug.Log("<color=#00FF88><b>[BirdCameraFollow] Orientación de mirada recentrada (Tara fijada a la posición actual).</b></color>");
+    }
+
+    public void CycleHyperImuOrientation()
+    {
+        switch (hyperImuOrientation)
+        {
+            case HyperImuOrientation.LandscapeLeft:
+                hyperImuOrientation = HyperImuOrientation.LandscapeRight;
+                break;
+            case HyperImuOrientation.LandscapeRight:
+                hyperImuOrientation = HyperImuOrientation.Portrait;
+                break;
+            case HyperImuOrientation.Portrait:
+                hyperImuOrientation = HyperImuOrientation.LandscapeLeft;
+                break;
+        }
+        hasTareOrigin = false;
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Modo Orientación Móvil: {hyperImuOrientation}</b></color>");
+    }
+
+    public void ToggleInvertPitch()
+    {
+        invertHyperImuPitch = !invertHyperImuPitch;
+        hasTareOrigin = false;
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Invertir Cabeceo (Pitch): {(invertHyperImuPitch ? "ACTIVADO" : "DESACTIVADO")}</b></color>");
+    }
+
+    public void ToggleInvertYaw()
+    {
+        invertHyperImuYaw = !invertHyperImuYaw;
+        hasTareOrigin = false;
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] Invertir Giro (Yaw): {(invertHyperImuYaw ? "ACTIVADO" : "DESACTIVADO")}</b></color>");
     }
 
     private void EnsureRightEyeCamera()
@@ -472,9 +541,9 @@ public class BirdCameraFollow : MonoBehaviour
 
         rightEyeCam.CopyFrom(cam);
         rightEyeCam.rect = new Rect(0.5f, 0f, 0.5f, 1f);
-        rightEyeCam.depth = cam.depth;
+        rightEyeCam.depth = cam.depth + 1; // Estricto orden secuencial para evitar conflictos D3D11
 
-        // NUNCA tener dos AudioListener en la misma escena (evitar advertencias de Unity y distorsión de audio)
+        // NUNCA tener dos AudioListener en la misma escena
         AudioListener audio = rightEyeCam.GetComponent<AudioListener>();
         if (audio != null) Destroy(audio);
 
@@ -491,9 +560,11 @@ public class BirdCameraFollow : MonoBehaviour
             var rightUrp = rightEyeCam.GetComponent<UniversalAdditionalCameraData>();
             if (rightUrp == null)
                 rightUrp = rightEyeCam.gameObject.AddComponent<UniversalAdditionalCameraData>();
-            rightUrp.renderPostProcessing = leftUrp.renderPostProcessing;
+
+            // Post-processing desactivado en SBS para prevenir crash del swapchain D3D11 en Intel Iris Xe
+            rightUrp.renderPostProcessing = false;
             rightUrp.renderShadows = leftUrp.renderShadows;
-            rightUrp.antialiasing = leftUrp.antialiasing;
+            rightUrp.antialiasing = AntialiasingMode.None;
         }
     }
 
@@ -585,9 +656,25 @@ public class BirdCameraFollow : MonoBehaviour
             {
                 RecenterHeadView();
             }
+
+            // 5) Cambiar modo de orientación de HyperIMU con 'T'
+            if (kb.tKey.wasPressedThisFrame)
+            {
+                CycleHyperImuOrientation();
+            }
+
+            // 6) Invertir ejes de cabeceo (I) o giro (O)
+            if (kb.iKey.wasPressedThisFrame)
+            {
+                ToggleInvertPitch();
+            }
+            if (kb.oKey.wasPressedThisFrame)
+            {
+                ToggleInvertYaw();
+            }
         }
 
-        // 5) Zoom con rueda del ratón en tiempo real (solo en tercera persona)
+        // 7) Zoom con rueda del ratón en tiempo real (solo en tercera persona)
         if (!firstPersonMode && enableScrollZoom && Mouse.current != null)
         {
             float scroll = Mouse.current.scroll.ReadValue().y;
@@ -614,43 +701,59 @@ public class BirdCameraFollow : MonoBehaviour
             }
         }
 
-        if (hasHyperImu)
+        if (enableHyperIMU && (hasHyperImu || hyperImuPacketCount > 0))
         {
-            float rawYaw = swapHyperImuLandscape ? imuReading.x : imuReading.y;
-            float rawPitch = swapHyperImuLandscape ? imuReading.y : imuReading.x;
-
-            if (invertHyperImuYaw) rawYaw = -rawYaw;
-            if (invertHyperImuPitch) rawPitch = -rawPitch;
-
-            // Detección automática: si los valores son grandes (> 10) es orientación absoluta (grados)
-            if (Mathf.Abs(rawPitch) > 10f || Mathf.Abs(rawYaw) > 10f)
+            if (hasHyperImu)
             {
-                if (!hyperImuHasOrigin)
+                // imuReading: x = Azimuth (0..360), y = Pitch (-180..180), z = Roll (-90..90)
+                float currentAzimuth = imuReading.x;
+                float currentPitchVal = 0f;
+
+                switch (hyperImuOrientation)
                 {
-                    hyperImuOrigin = new Vector3(rawPitch, rawYaw, 0f);
-                    hyperImuHasOrigin = true;
+                    case HyperImuOrientation.LandscapeLeft:
+                        // En horizontal dentro del visor, el cabeceo arriba/abajo gira sobre el eje largo (Roll de Android)
+                        currentPitchVal = imuReading.z;
+                        break;
+                    case HyperImuOrientation.LandscapeRight:
+                        currentPitchVal = -imuReading.z;
+                        break;
+                    case HyperImuOrientation.Portrait:
+                        currentPitchVal = imuReading.y;
+                        break;
                 }
-                float deltaY = Mathf.DeltaAngle(hyperImuOrigin.y, rawYaw);
-                float deltaP = Mathf.DeltaAngle(hyperImuOrigin.x, rawPitch);
-                lookYaw = Mathf.Clamp(deltaY * hyperImuSensitivity, yawLookLimits.x, yawLookLimits.y);
-                lookPitch = Mathf.Clamp(deltaP * hyperImuSensitivity, pitchLookLimits.x, pitchLookLimits.y);
-            }
-            else
-            {
-                // Velocidad angular en rad/s
-                lookYaw += rawYaw * Time.deltaTime * Mathf.Rad2Deg * hyperImuSensitivity;
-                lookPitch -= rawPitch * Time.deltaTime * Mathf.Rad2Deg * hyperImuSensitivity;
-                lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
-                lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
-            }
-            hasLookInput = true;
 
-            // Log en consola para confirmar la recepción
-            if (hyperImuPacketCount <= 5 || Time.time >= nextHyperImuLogTime)
-            {
-                nextHyperImuLogTime = Time.time + 1.0f;
-                Debug.Log($"<color=#00FF88><b>[HyperIMU] Giro activo (#{hyperImuPacketCount}) -> Mirada: Yaw={lookYaw:F1}°, Pitch={lookPitch:F1}° | Móvil: (Yaw={rawYaw:F1}°, Pitch={rawPitch:F1}°)</b></color>");
+                if (invertHyperImuYaw) currentAzimuth = -currentAzimuth;
+                if (invertHyperImuPitch) currentPitchVal = -currentPitchVal;
+
+                if (!hasTareOrigin)
+                {
+                    tareAzimuth = currentAzimuth;
+                    tarePitch = currentPitchVal;
+                    hasTareOrigin = true;
+                    Debug.Log($"<color=#00FF88><b>[HyperIMU] ¡Punto neutro fijado! (Azimuth={tareAzimuth:F1}°, Pitch={tarePitch:F1}°). Pulsa 'R' para recentrar en cualquier momento.</b></color>");
+                }
+
+                float deltaYaw = Mathf.DeltaAngle(tareAzimuth, currentAzimuth) * hyperImuSensitivity;
+                float deltaPitch = Mathf.DeltaAngle(tarePitch, currentPitchVal) * hyperImuSensitivity;
+
+                targetLookYaw = Mathf.Clamp(deltaYaw, yawLookLimits.x, yawLookLimits.y);
+                targetLookPitch = Mathf.Clamp(deltaPitch, pitchLookLimits.x, pitchLookLimits.y);
+
+                timeSinceLastLookInput = 0f;
+
+                // Log periódico para confirmar estado
+                if (hyperImuPacketCount <= 5 || Time.time >= nextHyperImuLogTime)
+                {
+                    nextHyperImuLogTime = Time.time + 1.5f;
+                    Debug.Log($"<color=#00FF88><b>[HyperIMU #{hyperImuPacketCount}] Cabeza: Yaw={lookYaw:F1}°, Pitch={lookPitch:F1}° (Destino: Y={targetLookYaw:F1}°, P={targetLookPitch:F1}°) | Modo: {hyperImuOrientation}</b></color>");
+                }
             }
+
+            // Suavizado cinemático continuo en cada fotograma: elimina 100% de tirones
+            lookYaw = Mathf.SmoothDampAngle(lookYaw, targetLookYaw, ref yawSmoothVelocity, hyperImuSmoothTime);
+            lookPitch = Mathf.SmoothDampAngle(lookPitch, targetLookPitch, ref pitchSmoothVelocity, hyperImuSmoothTime);
+            hasLookInput = true;
         }
         else if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
         {
@@ -702,7 +805,7 @@ public class BirdCameraFollow : MonoBehaviour
             {
                 timeSinceLastLookInput += Time.deltaTime;
                 var currentGyro = UnityEngine.InputSystem.Gyroscope.current;
-                bool gyroActive = hasGyro && currentGyro != null && currentGyro.enabled;
+                bool gyroActive = (hasGyro && currentGyro != null && currentGyro.enabled) || IsReceivingHyperIMU;
                 if (autoRecenter && timeSinceLastLookInput > recenterDelay && !gyroActive)
                 {
                     lookYaw = Mathf.MoveTowards(lookYaw, 0f, recenterSpeed * 25f * Time.deltaTime);

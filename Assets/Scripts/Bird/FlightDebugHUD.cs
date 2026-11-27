@@ -100,11 +100,11 @@ public class FlightDebugHUD : MonoBehaviour
             if (BirdCameraFollow.Instance.IsFirstPersonMode)
                 vrModeStr += " [Cabina]";
             if (BirdCameraFollow.Instance.IsReceivingHyperIMU)
-                vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}°]";
+                vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}° ({BirdCameraFollow.Instance.CurrentOrientation})]";
         }
 
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [F1] [V: VR] [C: Cabina]";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [V: VR] [C: Cabina] [R: Tara] [T: Eje] [I/O: Invertir]";
     }
 
     private void InitStyles()

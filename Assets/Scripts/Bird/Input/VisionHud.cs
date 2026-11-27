@@ -311,17 +311,20 @@ public class VisionHud : MonoBehaviour
 
         if (isVR)
         {
-            // Modo VR: el recuadro es más pequeño y se duplica para ambos ojos en la misma posición relativa
+            // Modo VR: el recuadro es compacto y se posiciona de forma estrictamente IDÉNTICA en ambos ojos.
+            // Para evitar rivalidad retiniana y fatiga visual:
+            // Ojo izquierdo: dentro de su viewport [0, halfW], colocado en la esquina superior izquierda (vrMargin).
+            // Ojo derecho: dentro de su viewport [halfW, Screen.width], colocado en la esquina superior izquierda (halfW + vrMargin).
             float halfW = Screen.width * 0.5f;
-            float vrWidth = Mathf.Clamp(halfW * 0.22f, 120f, 200f);
-            float vrMargin = 14f;
+            float vrWidth = Mathf.Clamp(halfW * 0.18f, 100f, 150f);
+            float vrMargin = 16f;
 
-            // Ojo izquierdo (arriba a la derecha del ojo izquierdo)
-            float leftX = halfW - vrWidth - vrMargin;
+            // Ojo izquierdo
+            float leftX = vrMargin;
             DrawVisionPanel(leftX, vrMargin, vrWidth, action, videoFresh, controlFresh);
 
-            // Ojo derecho (arriba a la derecha del ojo derecho)
-            float rightX = Screen.width - vrWidth - vrMargin;
+            // Ojo derecho
+            float rightX = halfW + vrMargin;
             DrawVisionPanel(rightX, vrMargin, vrWidth, action, videoFresh, controlFresh);
         }
         else
