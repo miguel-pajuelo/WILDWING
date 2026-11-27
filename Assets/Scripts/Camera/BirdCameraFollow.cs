@@ -25,6 +25,13 @@ public class BirdCameraFollow : MonoBehaviour
 {
     [SerializeField] private Transform target;
 
+    [Header("Detección y Modo iVRy / OpenXR / SteamVR")]
+    [Tooltip("Intenta detectar e inicializar automáticamente iVRy / OpenXR si está en ejecución.")]
+    [SerializeField] private bool autoDetectVR = true;
+
+    [Tooltip("Indica si iVRy o un casco XR nativo está activo y conectado.")]
+    [SerializeField] private bool isIVRyActive = false;
+
     [Header("Modo VR Estereoscópico (Gafas de móvil / VR KIX / SBS)")]
     [Tooltip("Activa la división de pantalla en dos ojos (Side-by-Side) para gafas VR de móvil. Alternable con la tecla 'V'.")]
     [SerializeField] private bool sideBySideVR = false;
@@ -150,6 +157,7 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Suavizado de la transición del FOV.")]
     [SerializeField] private float fovSmoothing = 4f;
 
+    public bool IsIVRyActive => isIVRyActive;
     public bool IsSideBySideVR => sideBySideVR;
     public bool IsFirstPersonMode => firstPersonMode;
     public float IPD => ipd;
@@ -352,6 +360,112 @@ public class BirdCameraFollow : MonoBehaviour
     {
         SnapToTarget();
         EnsureVisualHelpers();
+
+        if (autoDetectVR)
+        {
+            CheckAndInitializeVR();
+        }
+    }
+
+    [ContextMenu("Detectar / Inicializar VR")]
+    public void CheckAndInitializeVR()
+    {
+        // 1. Si ya hay un HMD o subsystem activo en Unity XR
+        if (IsXRHmdConnected())
+        {
+            OnVRConnected("Dispositivo XR / iVRy ya inicializado");
+            return;
+        }
+
+        // 2. Comprobar si el proceso de iVRy o SteamVR está corriendo en el sistema
+        bool isVrProcessRunning = false;
+        try
+        {
+            string[] vrProcesses = { "vrserver", "vrmonitor", "iVRy", "iVRyDriver" };
+            foreach (string p in vrProcesses)
+            {
+                if (System.Diagnostics.Process.GetProcessesByName(p).Length > 0)
+                {
+                    isVrProcessRunning = true;
+                    break;
+                }
+            }
+        }
+        catch { }
+
+        if (isVrProcessRunning)
+        {
+            Debug.Log("<color=#00FF88><b>[BirdCameraFollow] Proceso iVRy/SteamVR en ejecución. Intentando conectar XR...</b></color>");
+            try
+            {
+                var generalSettings = UnityEngine.XR.Management.XRGeneralSettings.Instance;
+                if (generalSettings != null && generalSettings.Manager != null)
+                {
+                    if (generalSettings.Manager.activeLoader == null)
+                    {
+                        generalSettings.Manager.InitializeLoaderSync();
+                    }
+                    if (generalSettings.Manager.activeLoader != null)
+                    {
+                        generalSettings.Manager.StartSubsystems();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BirdCameraFollow] Error al inicializar XR Manager: {ex.Message}");
+            }
+
+            if (IsXRHmdConnected())
+            {
+                OnVRConnected("Conectado con iVRy / SteamVR");
+                return;
+            }
+        }
+
+        // Si no hay iVRy o no hay casco: Modo normal con gestos de la webcam
+        OnVRNotConnected();
+    }
+
+    public bool IsXRHmdConnected()
+    {
+        var headDevice = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
+        if (headDevice.isValid) return true;
+
+        var displays = new System.Collections.Generic.List<UnityEngine.XR.XRDisplaySubsystem>();
+        SubsystemManager.GetSubsystems(displays);
+        for (int i = 0; i < displays.Count; i++)
+        {
+            if (displays[i].running) return true;
+        }
+
+        if (UnityEngine.XR.XRSettings.isDeviceActive) return true;
+
+        return false;
+    }
+
+    private void OnVRConnected(string reason)
+    {
+        isIVRyActive = true;
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] VR CONECTADO ({reason}): iVRy activo. Cámara en Cabina. Control por gestos de cámara web activo.</b></color>");
+
+        if (sideBySideVR)
+        {
+            SetSideBySideVR(false);
+        }
+
+        SetFirstPersonMode(true);
+    }
+
+    private void OnVRNotConnected()
+    {
+        isIVRyActive = false;
+        Debug.Log("<color=#FFD700><b>[BirdCameraFollow] Sin conexión iVRy / VR. MODO NORMAL ACTIVO: Pantalla completa con control por gestos (webcam).</b></color>");
+
+        if (sideBySideVR)
+        {
+            SetSideBySideVR(false);
+        }
     }
 
     /// <summary>Garantiza que el señalador de rumbo, las partículas de aire y el HUD existan automáticamente.</summary>
@@ -672,6 +786,12 @@ public class BirdCameraFollow : MonoBehaviour
             {
                 ToggleInvertYaw();
             }
+
+            // 7) Detectar o re-inicializar iVRy / VR con la tecla F3
+            if (kb.f3Key.wasPressedThisFrame)
+            {
+                CheckAndInitializeVR();
+            }
         }
 
         // 7) Zoom con rueda del ratón en tiempo real (solo en tercera persona)
@@ -701,7 +821,17 @@ public class BirdCameraFollow : MonoBehaviour
             }
         }
 
-        if (enableHyperIMU && (hasHyperImu || hyperImuPacketCount > 0))
+        // 1) Prioridad 1: Si iVRy o un casco XR está activo y enviando rotación
+        if ((isIVRyActive || IsXRHmdConnected()) && TryGetXRHeadRotation(out Quaternion xrHeadRot))
+        {
+            if (!isIVRyActive) isIVRyActive = true;
+            Vector3 euler = xrHeadRot.eulerAngles;
+            lookPitch = NormalizeAngle(euler.x);
+            lookYaw = NormalizeAngle(euler.y);
+            hasLookInput = true;
+        }
+        // 2) Prioridad 2: Si no hay iVRy, pero hay HyperIMU por UDP (móvil sin iVRy)
+        else if (enableHyperIMU && (hasHyperImu || hyperImuPacketCount > 0))
         {
             if (hasHyperImu)
             {
@@ -753,13 +883,6 @@ public class BirdCameraFollow : MonoBehaviour
             // Suavizado cinemático continuo en cada fotograma: elimina 100% de tirones
             lookYaw = Mathf.SmoothDampAngle(lookYaw, targetLookYaw, ref yawSmoothVelocity, hyperImuSmoothTime);
             lookPitch = Mathf.SmoothDampAngle(lookPitch, targetLookPitch, ref pitchSmoothVelocity, hyperImuSmoothTime);
-            hasLookInput = true;
-        }
-        else if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
-        {
-            Vector3 euler = xrHeadRot.eulerAngles;
-            lookPitch = NormalizeAngle(euler.x);
-            lookYaw = NormalizeAngle(euler.y);
             hasLookInput = true;
         }
         else

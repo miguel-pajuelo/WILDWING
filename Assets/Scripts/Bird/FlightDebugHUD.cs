@@ -95,16 +95,31 @@ public class FlightDebugHUD : MonoBehaviour
         string vrModeStr = "";
         if (BirdCameraFollow.Instance != null)
         {
-            if (BirdCameraFollow.Instance.IsSideBySideVR)
+            if (BirdCameraFollow.Instance.IsIVRyActive)
+                vrModeStr = " | VR: iVRy [CONECTADO]";
+            else if (BirdCameraFollow.Instance.IsSideBySideVR)
                 vrModeStr = $" | VR SBS ({BirdCameraFollow.Instance.IPD * 1000f:F0}mm)";
+            else
+                vrModeStr = " | VR: Desconectado (Modo Normal)";
+
             if (BirdCameraFollow.Instance.IsFirstPersonMode)
                 vrModeStr += " [Cabina]";
-            if (BirdCameraFollow.Instance.IsReceivingHyperIMU)
-                vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}° ({BirdCameraFollow.Instance.CurrentOrientation})]";
+            if (BirdCameraFollow.Instance.IsReceivingHyperIMU && !BirdCameraFollow.Instance.IsIVRyActive)
+                vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}°]";
         }
 
+        bool isVisionActive = false;
+        string visionGesture = "";
+        UdpBirdInputSource visionSource = FindAnyObjectByType<UdpBirdInputSource>();
+        if (visionSource != null && visionSource.IsReceiving)
+        {
+            isVisionActive = true;
+            visionGesture = visionSource.CurrentGesture;
+        }
+        string gestureStr = isVisionActive ? $"Gestos: Cámara Web ({visionGesture})" : "Control: Teclado";
+
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [V: VR] [C: Cabina] [R: Tara] [T: Eje] [I/O: Invertir]";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [{gestureStr}] [F3: Detectar VR] [V: SBS] [C: Cabina]";
     }
 
     private void InitStyles()
