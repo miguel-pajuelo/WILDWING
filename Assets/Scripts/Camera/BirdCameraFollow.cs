@@ -1,3 +1,7 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering.Universal;
@@ -100,6 +104,20 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Velocidad de recentrado.")]
     [SerializeField] private float recenterSpeed = 3.5f;
 
+    [Header("Head Tracking Móvil en 2º Plano (HyperIMU UDP)")]
+    [Tooltip("Escucha paquetes UDP de la app HyperIMU del móvil para mover la cabeza en tiempo real mientras el móvil está en las gafas.")]
+    [SerializeField] private bool enableHyperIMU = true;
+    [Tooltip("Puerto UDP en el que escucha los sensores de HyperIMU.")]
+    [SerializeField] private int hyperImuPort = 5555;
+    [Tooltip("Sensibilidad del giroscopio de HyperIMU.")]
+    [SerializeField] private float hyperImuSensitivity = 1.0f;
+    [Tooltip("Invertir el giro horizontal (mirar izquierda / derecha).")]
+    [SerializeField] private bool invertHyperImuYaw = false;
+    [Tooltip("Invertir el cabeceo vertical (mirar arriba / abajo).")]
+    [SerializeField] private bool invertHyperImuPitch = false;
+    [Tooltip("Intercambiar ejes (necesario si el móvil va en horizontal / landscape dentro del visor).")]
+    [SerializeField] private bool swapHyperImuLandscape = true;
+
     [Header("Colisión de cámara (no atravesar terreno ni árboles)")]
     [Tooltip("Acerca la cámara al pájaro si hay terreno, rocas o árboles entre ambos.")]
     [SerializeField] private bool avoidObstacles = true;
@@ -145,6 +163,16 @@ public class BirdCameraFollow : MonoBehaviour
     private float timeSinceLastLookInput;
     private bool hasGyro;
 
+    // HyperIMU UDP
+    private UdpClient hyperImuClient;
+    private Thread hyperImuThread;
+    private volatile bool hyperImuRunning;
+    private Vector3 latestHyperImuReading;
+    private bool hasNewHyperImuData;
+    private readonly object hyperImuLock = new object();
+    private bool hyperImuHasOrigin = false;
+    private Vector3 hyperImuOrigin = Vector3.zero;
+
     private void Awake()
     {
         Instance = this;
@@ -176,11 +204,98 @@ public class BirdCameraFollow : MonoBehaviour
         {
             SetSideBySideVR(true);
         }
+
+        StartHyperIMU();
     }
 
     private void OnDestroy()
     {
+        StopHyperIMU();
         if (Instance == this) Instance = null;
+    }
+
+    private void StartHyperIMU()
+    {
+        if (!enableHyperIMU || hyperImuRunning) return;
+        try
+        {
+            hyperImuClient = new UdpClient(hyperImuPort);
+            hyperImuRunning = true;
+            hyperImuThread = new Thread(HyperImuReceiveLoop)
+            {
+                IsBackground = true,
+                Name = "HyperIMU_Receiver"
+            };
+            hyperImuThread.Start();
+            Debug.Log($"[BirdCameraFollow] Escuchando giroscopio de HyperIMU en UDP puerto {hyperImuPort}...");
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[BirdCameraFollow] No se pudo abrir el puerto UDP {hyperImuPort} para HyperIMU: {ex.Message}");
+        }
+    }
+
+    private void StopHyperIMU()
+    {
+        hyperImuRunning = false;
+        if (hyperImuClient != null)
+        {
+            try { hyperImuClient.Close(); } catch { }
+            hyperImuClient = null;
+        }
+        if (hyperImuThread != null && hyperImuThread.IsAlive)
+        {
+            hyperImuThread.Join(150);
+            hyperImuThread = null;
+        }
+    }
+
+    private void HyperImuReceiveLoop()
+    {
+        IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, 0);
+        while (hyperImuRunning && hyperImuClient != null)
+        {
+            try
+            {
+                byte[] data = hyperImuClient.Receive(ref remoteEP);
+                if (data == null || data.Length == 0) continue;
+
+                string text = System.Text.Encoding.UTF8.GetString(data).Trim();
+                string[] parts = text.Split(new char[] { ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+
+                var floats = new System.Collections.Generic.List<float>();
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f))
+                    {
+                        floats.Add(f);
+                    }
+                }
+
+                if (floats.Count >= 3)
+                {
+                    // Si el primer número es un timestamp enorme (ej. timestamp UNIX milisegundos), lo saltamos
+                    int offset = (floats[0] > 10000f && floats.Count >= 4) ? 1 : 0;
+                    float x = floats[offset];
+                    float y = floats[offset + 1];
+                    float z = floats[offset + 2];
+
+                    lock (hyperImuLock)
+                    {
+                        latestHyperImuReading = new Vector3(x, y, z);
+                        hasNewHyperImuData = true;
+                    }
+                }
+            }
+            catch (SocketException)
+            {
+                break;
+            }
+            catch (Exception)
+            {
+                // Ignorar errores puntuales de lectura de datagrama
+            }
+        }
     }
 
     private void Start()
@@ -283,6 +398,7 @@ public class BirdCameraFollow : MonoBehaviour
         lookYaw = 0f;
         lookPitch = 0f;
         timeSinceLastLookInput = 999f;
+        hyperImuHasOrigin = false;
         var subsystems = new System.Collections.Generic.List<UnityEngine.XR.XRInputSubsystem>();
         SubsystemManager.GetSubsystems(subsystems);
         for (int i = 0; i < subsystems.Count; i++)
@@ -450,8 +566,51 @@ public class BirdCameraFollow : MonoBehaviour
 
         bool hasLookInput = false;
 
-        // Comprobar si hay orientación HMD de dispositivo XR (SteamVR / iVRy / OpenXR)
-        if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
+        // Comprobar si hay orientación / giroscopio desde HyperIMU (UDP en 2º plano desde el móvil)
+        bool hasHyperImu = false;
+        Vector3 imuReading = Vector3.zero;
+        lock (hyperImuLock)
+        {
+            if (hasNewHyperImuData)
+            {
+                imuReading = latestHyperImuReading;
+                hasHyperImu = true;
+                hasNewHyperImuData = false;
+            }
+        }
+
+        if (hasHyperImu)
+        {
+            float rawYaw = swapHyperImuLandscape ? imuReading.x : imuReading.y;
+            float rawPitch = swapHyperImuLandscape ? imuReading.y : imuReading.x;
+
+            if (invertHyperImuYaw) rawYaw = -rawYaw;
+            if (invertHyperImuPitch) rawPitch = -rawPitch;
+
+            // Detección automática: si los valores son grandes (> 10) es orientación absoluta (grados)
+            if (Mathf.Abs(rawPitch) > 10f || Mathf.Abs(rawYaw) > 10f)
+            {
+                if (!hyperImuHasOrigin)
+                {
+                    hyperImuOrigin = new Vector3(rawPitch, rawYaw, 0f);
+                    hyperImuHasOrigin = true;
+                }
+                float deltaY = Mathf.DeltaAngle(hyperImuOrigin.y, rawYaw);
+                float deltaP = Mathf.DeltaAngle(hyperImuOrigin.x, rawPitch);
+                lookYaw = Mathf.Clamp(deltaY * hyperImuSensitivity, yawLookLimits.x, yawLookLimits.y);
+                lookPitch = Mathf.Clamp(deltaP * hyperImuSensitivity, pitchLookLimits.x, pitchLookLimits.y);
+            }
+            else
+            {
+                // Velocidad angular en rad/s
+                lookYaw += rawYaw * Time.deltaTime * Mathf.Rad2Deg * hyperImuSensitivity;
+                lookPitch -= rawPitch * Time.deltaTime * Mathf.Rad2Deg * hyperImuSensitivity;
+                lookPitch = Mathf.Clamp(lookPitch, pitchLookLimits.x, pitchLookLimits.y);
+                lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
+            }
+            hasLookInput = true;
+        }
+        else if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
         {
             Vector3 euler = xrHeadRot.eulerAngles;
             lookPitch = NormalizeAngle(euler.x);
