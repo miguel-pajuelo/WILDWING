@@ -180,8 +180,6 @@ public class BirdCameraFollow : MonoBehaviour
     private float nextHyperImuLogTime = 0f;
     private bool firstPacketLogged = false;
 
-    public bool IsReceivingHyperIMU => (hyperImuPacketCount > 0 && timeSinceLastLookInput < 1.0f);
-
     private void Awake()
     {
         Instance = this;
