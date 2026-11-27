@@ -99,6 +99,8 @@ public class FlightDebugHUD : MonoBehaviour
                 vrModeStr = $" | VR SBS ({BirdCameraFollow.Instance.IPD * 1000f:F0}mm)";
             if (BirdCameraFollow.Instance.IsFirstPersonMode)
                 vrModeStr += " [Cabina]";
+            if (BirdCameraFollow.Instance.IsReceivingHyperIMU)
+                vrModeStr += " [GYRO: OK]";
         }
 
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";

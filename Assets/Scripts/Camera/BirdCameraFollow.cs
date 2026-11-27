@@ -172,6 +172,11 @@ public class BirdCameraFollow : MonoBehaviour
     private readonly object hyperImuLock = new object();
     private bool hyperImuHasOrigin = false;
     private Vector3 hyperImuOrigin = Vector3.zero;
+    private int hyperImuPacketCount = 0;
+    private float nextHyperImuLogTime = 0f;
+    private bool firstPacketLogged = false;
+
+    public bool IsReceivingHyperIMU => (hyperImuPacketCount > 0 && timeSinceLastLookInput < 1.0f);
 
     private void Awake()
     {
@@ -260,8 +265,16 @@ public class BirdCameraFollow : MonoBehaviour
                 byte[] data = hyperImuClient.Receive(ref remoteEP);
                 if (data == null || data.Length == 0) continue;
 
+                hyperImuPacketCount++;
                 string text = System.Text.Encoding.UTF8.GetString(data).Trim();
-                string[] parts = text.Split(new char[] { ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+
+                if (!firstPacketLogged)
+                {
+                    firstPacketLogged = true;
+                    Debug.Log($"<color=#00FF88><b>[HyperIMU] ¡Conexión establecida! Recibiendo datos del móvil ({remoteEP}):</b> {text}</color>");
+                }
+
+                string[] parts = text.Split(new char[] { ',', ';', ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
 
                 var floats = new System.Collections.Generic.List<float>();
                 for (int i = 0; i < parts.Length; i++)
@@ -286,14 +299,22 @@ public class BirdCameraFollow : MonoBehaviour
                         hasNewHyperImuData = true;
                     }
                 }
+                else if (floats.Count >= 2)
+                {
+                    lock (hyperImuLock)
+                    {
+                        latestHyperImuReading = new Vector3(floats[0], floats[1], 0f);
+                        hasNewHyperImuData = true;
+                    }
+                }
             }
             catch (SocketException)
             {
                 break;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Ignorar errores puntuales de lectura de datagrama
+                Debug.LogWarning($"[HyperIMU] Error al procesar paquete: {ex.Message}");
             }
         }
     }
@@ -609,6 +630,13 @@ public class BirdCameraFollow : MonoBehaviour
                 lookYaw = Mathf.Clamp(lookYaw, yawLookLimits.x, yawLookLimits.y);
             }
             hasLookInput = true;
+
+            // Log periódico en consola (cada 1.5 s) para confirmar que siguen llegando datos
+            if (Time.time >= nextHyperImuLogTime)
+            {
+                nextHyperImuLogTime = Time.time + 1.5f;
+                Debug.Log($"[HyperIMU] Giro activo -> Mirada actual: Yaw={lookYaw:F1}°, Pitch={lookPitch:F1}° | Lectura móvil: ({imuReading.x:F2}, {imuReading.y:F2}, {imuReading.z:F2})");
+            }
         }
         else if (TryGetXRHeadRotation(out Quaternion xrHeadRot))
         {
