@@ -233,7 +233,7 @@ public class VisionHud : MonoBehaviour
 
         titleStyle = new GUIStyle(GUI.skin.label)
         {
-            fontSize = Mathf.RoundToInt(width * 0.085f),
+            fontSize = Mathf.Max(9, Mathf.RoundToInt(width * 0.085f)),
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip
@@ -242,7 +242,7 @@ public class VisionHud : MonoBehaviour
 
         subtitleStyle = new GUIStyle(GUI.skin.label)
         {
-            fontSize = Mathf.Max(11, Mathf.RoundToInt(width * 0.045f)),
+            fontSize = Mathf.Max(8, Mathf.RoundToInt(width * 0.045f)),
             alignment = TextAnchor.MiddleCenter,
             wordWrap = true
         };
@@ -267,6 +267,36 @@ public class VisionHud : MonoBehaviour
         FillRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
     }
 
+    private void DrawVisionPanel(float x, float y, float width, ActionInfo action, bool videoFresh, bool controlFresh)
+    {
+        EnsureStyles(width);
+
+        // Recuadro de la cámara (solo si hay o ha habido vídeo)
+        if (videoFresh || controlFresh)
+        {
+            Rect videoRect = new Rect(x, y, width, width / videoAspect);
+            FillRect(videoRect, new Color(0f, 0f, 0f, 0.75f));
+            if (videoFresh) GUI.DrawTexture(videoRect, videoTexture, ScaleMode.ScaleToFit, false);
+            else GUI.Label(videoRect, "Sin vídeo", placeholderStyle);
+            Outline(videoRect, action.color, 2.5f);
+            y = videoRect.yMax + 4f;
+        }
+
+        // Franja con la acción (solo el nombre)
+        Rect actionRect = new Rect(x, y, width, width * 0.16f);
+        FillRect(actionRect, new Color(action.color.r * 0.35f, action.color.g * 0.35f, action.color.b * 0.35f, 0.85f));
+        Outline(actionRect, action.color, 2.5f);
+
+        // Ajustar tamaño del texto si excede el ancho disponible
+        int baseSize = titleStyle.fontSize;
+        float textWidth = titleStyle.CalcSize(new GUIContent(action.title)).x;
+        float available = actionRect.width * 0.94f;
+        if (textWidth > available && available > 5f)
+            titleStyle.fontSize = Mathf.Max(9, Mathf.FloorToInt(baseSize * available / textWidth));
+        GUI.Label(actionRect, action.title, titleStyle);
+        titleStyle.fontSize = baseSize;
+    }
+
     private void OnGUI()
     {
         if (Event.current.type != EventType.Repaint || source == null) return;
@@ -275,34 +305,31 @@ public class VisionHud : MonoBehaviour
         bool controlFresh = source.IsReceiving;
         if (!videoFresh && !controlFresh && !showWhenDisconnected) return;
 
-        float width = Mathf.Clamp(Screen.width * widthFraction, minWidth, maxWidth);
-        EnsureStyles(width);
         ActionInfo action = CurrentAction(videoFresh, controlFresh);
 
-        float x = Screen.width - width - margin;
-        float y = margin;
+        bool isVR = BirdCameraFollow.Instance != null && BirdCameraFollow.Instance.IsSideBySideVR;
 
-        // Recuadro de la cámara (solo si hay o ha habido vídeo)
-        if (videoFresh || controlFresh)
+        if (isVR)
         {
-            Rect videoRect = new Rect(x, y, width, width / videoAspect);
-            FillRect(videoRect, new Color(0f, 0f, 0f, 0.75f));
-            if (videoFresh) GUI.DrawTexture(videoRect, videoTexture, ScaleMode.ScaleToFit, false);
-            else GUI.Label(videoRect, "Sin vídeo de la cámara", placeholderStyle);
-            Outline(videoRect, action.color, 3f);
-            y = videoRect.yMax + 6f;
-        }
+            // Modo VR: el recuadro es más pequeño y se duplica para ambos ojos en la misma posición relativa
+            float halfW = Screen.width * 0.5f;
+            float vrWidth = Mathf.Clamp(halfW * 0.22f, 120f, 200f);
+            float vrMargin = 14f;
 
-        // Franja con la acción (solo el nombre)
-        Rect actionRect = new Rect(x, y, width, width * 0.15f);
-        FillRect(actionRect, new Color(action.color.r * 0.35f, action.color.g * 0.35f, action.color.b * 0.35f, 0.85f));
-        Outline(actionRect, action.color, 3f);
-        // Si el texto no cabe (p. ej. "ALETEO 80% VERTICAL"), se reduce la letra.
-        int baseSize = titleStyle.fontSize;
-        float textWidth = titleStyle.CalcSize(new GUIContent(action.title)).x;
-        float available = actionRect.width * 0.94f;
-        if (textWidth > available) titleStyle.fontSize = Mathf.Max(10, Mathf.FloorToInt(baseSize * available / textWidth));
-        GUI.Label(actionRect, action.title, titleStyle);
-        titleStyle.fontSize = baseSize;
+            // Ojo izquierdo (arriba a la derecha del ojo izquierdo)
+            float leftX = halfW - vrWidth - vrMargin;
+            DrawVisionPanel(leftX, vrMargin, vrWidth, action, videoFresh, controlFresh);
+
+            // Ojo derecho (arriba a la derecha del ojo derecho)
+            float rightX = Screen.width - vrWidth - vrMargin;
+            DrawVisionPanel(rightX, vrMargin, vrWidth, action, videoFresh, controlFresh);
+        }
+        else
+        {
+            // Modo normal PC (pantalla completa)
+            float width = Mathf.Clamp(Screen.width * widthFraction, minWidth, maxWidth);
+            float x = Screen.width - width - margin;
+            DrawVisionPanel(x, margin, width, action, videoFresh, controlFresh);
+        }
     }
 }
