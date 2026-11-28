@@ -19,3 +19,6 @@ recordings/
 *.fdb_latexmk
 *.synctex.gz
 *-SAVE-ERROR
+
+# Imágenes de depuración de la calibración (salen personas)
+calibration/debug/

@@ -16,9 +16,13 @@ se procesa en Python y el resultado se envía al juego.
 vision/
 ├── run_control.py             # Punto de entrada: clave gestual + control del pájaro con la cámara → Unity
 ├── run_security.py            # Solo el sistema de seguridad (clave gestual)
+├── run_calibration.py         # Calibración de la cámara con fotos de un damero
 ├── requirements.txt
+├── calibration/
+│   └── camera_intrinsics.json # Resultado: matriz K, distorsión y errores de nuestra webcam
 ├── wildwing_vision/           # Paquete Python
 │   ├── config.py              # Parámetros comunes (cámara, piel, clave, MediaPipe)
+│   ├── calibration/           # Calibración: esquinas, calibrateCamera, elección de modelo, Undistorter
 │   ├── security/              # Sistema de seguridad
 │   │   ├── hand_detector.py   #   Conteo de dedos (visión clásica o MediaPipe)
 │   │   ├── security_fsm.py    #   Decodificador de la secuencia de 4 patrones
@@ -37,6 +41,7 @@ vision/
 ├── tests/                     # python -m unittest discover -s tests   (desde vision/)
 └── docs/
     ├── protocolo_udp.md       # Contrato visión → Unity (formato y reglas del mensaje)
+    ├── calibracion.md         # Calibración de la cámara: método, resultados y uso
     ├── guion/                 # Guión y material del proyecto de la asignatura
     └── propuesta/             # Propuesta de proyecto (LaTeX, Overleaf, HTML)
 ```
@@ -94,6 +99,18 @@ python -m tools.fake_sender --keys     # W A S D, Espacio = aletazo, F = picado,
 ```
 
 El recuadro de abajo a la izquierda en Unity pasa de `RESPALDO` a `CÁMARA` y muestra los valores recibidos.
+
+### Calibrar la cámara
+
+Con unas cuantas fotos de un damero de 7 × 9 cuadros (6 × 8 esquinas interiores) hechas con la webcam a 1280 × 720:
+
+```bash
+python run_calibration.py --images RUTA_A_LAS_FOTOS --square-mm 25 --debug-dir calibration/debug
+```
+
+Guarda `calibration/camera_intrinsics.json`. El modelo de distorsión se elige solo por validación cruzada.
+Para nuestra webcam: fx = fy ≈ 1099 px (60° de campo horizontal), k1 = 0.155 y 0.68 px de error en fotos no vistas.
+Explicación completa en [`docs/calibracion.md`](docs/calibracion.md).
 
 ### Seguir solo los cambios de visión
 
