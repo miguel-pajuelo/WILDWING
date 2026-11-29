@@ -152,6 +152,8 @@ def main() -> int:
                 print("[Control] Bloqueado: introduce la clave para volver a volar.")
             elif secure_mode and key in (ord("m"), ord("M")):
                 detector.toggle_mode()
+            elif secure_mode and key in (ord("b"), ord("B"), 32):
+                detector.recalibrate_background(frame)
             elif secure_mode and key in (ord("t"), ord("T")):
                 detector.toggle_roi_position()
     except KeyboardInterrupt:

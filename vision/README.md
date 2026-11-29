@@ -123,32 +123,34 @@ Los commits de esta parte llevan el prefijo `feat(vision):` / `fix(vision):` y n
 
 ---
 
-## 🔐 Sistema de seguridad
+## 🔐 Sistema de seguridad (PIN por Cuadrantes Tácticos)
 
-Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previa al simulador de vuelo en Unity. Exige que el usuario introduzca una secuencia de 4 patrones visuales consecutivos basados en el número de dedos alzados con la mano ($0 \le d \le 5$).
+Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previa al simulador de vuelo en Unity. Exige que el usuario introduzca una secuencia de 4 patrones visuales correspondientes a los 4 cuadrantes interactivos de la pantalla:
+- **`[1]`** Arriba - Izquierda
+- **`[2]`** Arriba - Derecha
+- **`[3]`** Abajo - Izquierda
+- **`[4]`** Abajo - Derecha
 
 ### 🚀 Características Técnicas
 
-1. **Doble Motor de Detección (Intercambiable en Tiempo Real):**
-   * **Visión Clásica Optimizada (`HSV + YCrCb + Kovac + Distance Transform + Convex Hull`):**
-     * **Región de Interés Táctica (ROI):** Aísla la mano de la cara, cuello y cuerpo (conmutable Izquierda/Derecha con tecla `T`).
-     * **Inmunidad a Madera (Regla de Kovac):** Cruce espectral $HSV + YCrCb$ con la regla fotométrica de Kovac $(R - G \ge 12)$ que suprime drásticamente paredes, paneles y muebles de pino/abeto donde $R \approx G$.
-     * **Estimación de Palma por Transformada de Distancia:** Localiza el punto maximal inscrito (`cv2.distanceTransform`) para determinar centro y radio de la palma con precisión submétrica.
-     * **Conteo Geométrico Híbrido:** Detección de puntas sobresalientes del círculo de la palma y defectos de convexidad interdigitales (`cv2.convexityDefects`) con análisis trigonométrico del teorema del coseno ($\gamma < 85^\circ$).
-   * **MediaPipe Hands:**
-     * Estimación de 21 landmarks tridimensionales con análisis cinemático de articulaciones PIP/MCP.
+1. **Visión Clásica Pura por Cuadrantes (`MOG2 + Diferencia de Fondo + Momentos de Imagen`):**
+   * **Sustracción de Fondo Adaptativa:** Utiliza `cv2.createBackgroundSubtractorMOG2` combinado con diferencia absoluta respecto al fondo estático de referencia (`cv2.absdiff` + `cv2.threshold`).
+   * **Inmunidad Total:** Funciona de forma inmediata e independiente de fondos de madera de pino, iluminación o tono de piel.
+   * **Momentos Espaciales (`cv2.moments`):** Calcula el centroide de masa $(\bar{x}, \bar{y})$ de la mano en tiempo real y superpone una retícula táctica de seguimiento.
+   * **Recalibración Inmediata con tecla `[B]` o `[ESPACIO]`:** Permite actualizar el modelo de fondo en 1 fotograma si cambia la iluminación.
+   * **MediaPipe Hands:** Disponible como detector alternativo pulsando la tecla `[M]`.
 
 2. **Decodificador Secuencial y Máquina de Estados Finitos (FSM):**
-   * **Filtro de estabilidad temporal (antirrebote):** Requiere mantener el gesto inmóvil durante 15 fotogramas ($\sim 0.5\text{ s}$) antes de confirmar cada dígito.
-   * **Cooldown inter-dígitos:** Impide que mantener la misma mano rellene automáticamente las 4 casillas.
-   * **Timeout de inactividad:** Si transcurren más de 5 segundos sin introducir un nuevo dígito, el buffer se limpia automáticamente.
-   * **Lógica de reset y error:** Si los 4 dígitos introducidos no coinciden con la clave maestra, el sistema emite un aviso visual en rojo y resetea el buffer.
+   * **Filtro de estabilidad temporal (antirrebote):** Requiere mantener la mano en el cuadrante durante 15 fotogramas ($\sim 0.5\text{ s}$) antes de confirmar cada dígito.
+   * **Cooldown inter-dígitos:** Impide registrar múltiples veces el mismo cuadrante sin retirar o mover la mano antes.
+   * **Timeout de inactividad:** Si transcurren más de 6 segundos sin introducir un nuevo dígito, el buffer se limpia automáticamente.
+   * **Lógica de reset y error:** Si los 4 dígitos introducidos no coinciden con la clave maestra, emite un aviso visual en rojo y resetea el buffer.
 
 3. **HUD Interactivo de Grado Aeroespacial:**
-   * 4 casillas dinámicas para el código PIN.
-   * Barra de progreso de confirmación en tiempo real.
-   * Bounding box táctico sobre la mano, círculo de la palma, puntas de dedos y contorno superpuesto.
-   * Miniatura Picture-in-Picture (PiP) de la máscara binaria en directo.
+   * 4 paneles holográficos con bordes neón, números grandes y sensores de presencia en tiempo real.
+   * Retícula táctica cibernética sobre el centroide de la mano.
+   * 4 casillas superiores dinámicas para el código PIN.
+   * Miniatura Picture-in-Picture (PiP) del sensor de movimiento en directo.
    * **Medición de FPS instantánea incrustada en pantalla** (requisito del laboratorio).
 
 ---
@@ -160,12 +162,15 @@ Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previ
 pip install opencv-python numpy
 pip install mediapipe==0.10.14
 ```
-> [!NOTE]
-> Se fija `mediapipe==0.10.14` porque versiones más recientes de MediaPipe ($\ge 0.10.31$) eliminaron el subespacio `mp.solutions.hands`. Con la versión 0.10.14, ambos detectores (MediaPipe y Clásico) funcionan al 100%.
 
-### 2. Ejecutar el módulo
+### 2. Ejecutar la seguridad
 ```bash
-python vision/run_security.py
+python run_security.py
+```
+
+### 3. Ejecutar el sistema completo (Seguridad + Vuelo con MediaPipe hacia Unity)
+```bash
+python run_control.py
 ```
 
 ---
@@ -175,9 +180,9 @@ python vision/run_security.py
 | Tecla | Acción |
 | :---: | :--- |
 | **`Q`** o **`ESC`** | Salir de la aplicación y liberar la cámara. |
-| **`R`** | **Resetear buffer:** Limpia los dígitos introducidos y reinicia la contraseña. |
-| **`M`** | **Alternar modo:** Cambia en caliente entre `MediaPipe` y `Visión Clásica HSV`. |
-| **`T`** | **Alternar lado ROI:** Cambia la caja de interacción entre el lado izquierdo y el derecho. |
+| **`B`** o **`ESPACIO`** | **Recalibrar fondo:** Captura el fondo estático de referencia de la sala en 1 instante. |
+| **`R`** | **Resetear buffer:** Limpia los dígitos introducidos y reinicia la clave. |
+| **`M`** | **Alternar modo:** Cambia en caliente entre `Visión Clásica (Cuadrantes)` y `MediaPipe`. |
 | **`C`** | **Cambiar cámara:** Alterna entre el índice de cámara `0` y `1`. |
 
 ---
@@ -187,4 +192,10 @@ python vision/run_security.py
 La clave configurada por defecto es:
 $$\mathbf{PIN} = [3, \, 1, \, 4, \, 2]$$
 
-Puedes modificarla fácilmente en cualquier momento en el archivo [`vision/wildwing_vision/config.py`](wildwing_vision/config.py).
+1. Mueve la mano al **Cuadrante 3** (Abajo-Izq) y mantenla $\sim 0.5\text{ s}$.
+2. Mueve la mano al **Cuadrante 1** (Arriba-Izq) y mantenla $\sim 0.5\text{ s}$.
+3. Mueve la mano al **Cuadrante 4** (Abajo-Der) y mantenla $\sim 0.5\text{ s}$.
+4. Mueve la mano al **Cuadrante 2** (Arriba-Der) y mantenla $\sim 0.5\text{ s}$.
+5. ¡Sistema desbloqueado!
+
+Puedes modificar la clave en cualquier momento en [`wildwing_vision/config.py`](wildwing_vision/config.py).

@@ -171,6 +171,9 @@ def main():
             elif key in (ord('r'), ord('R')):   # R: Resetear buffer
                 decoder.reset_buffer(reason="Tecla R presionada por el usuario")
 
+            elif key in (ord('b'), ord('B'), 32):   # B o ESPACIO: Recalibrar fondo
+                detector.recalibrate_background(frame)
+
             elif key in (ord('m'), ord('M')):   # M: Alternar detector clásico / MediaPipe
                 detector.toggle_mode()
 

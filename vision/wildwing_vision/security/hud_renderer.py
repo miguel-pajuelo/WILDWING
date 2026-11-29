@@ -1,8 +1,11 @@
 """
-WILDWING - Renderizador del HUD (Heads-Up Display) en Tiempo Real
-Genera una interfaz gráfica moderna superpuesta sobre el stream de OpenCV con
-retroalimentación visual de los dígitos, progreso de confirmación, Bounding Box,
-círculo de la palma, puntas de dedos, Picture-in-Picture (PiP) de la máscara y FPS.
+WILDWING - Renderizador del HUD de Seguridad por Cuadrantes Tácticos
+Diseño de interfaz gráfica interactiva de grado aeroespacial / militar:
+- 4 paneles holográficos de cuadrantes tácticos con respuesta en tiempo real.
+- Retícula de puntería cibernética sobre el centroide de la mano (cv2.moments).
+- Barras de progreso circulares/lineales de confirmación de dígito.
+- Cuatro casillas del código PIN con animaciones de estado.
+- Miniatura Picture-in-Picture (PiP) de la máscara de movimiento y métricas de FPS.
 """
 
 from typing import Tuple
@@ -15,14 +18,15 @@ from .security_fsm import SecuritySequenceDecoder, SecurityState
 
 
 class SecurityHudRenderer:
-    """Clase encargada de dibujar todos los elementos visuales del sistema de seguridad."""
+    """Renderiza todas las capas visuales del sistema de seguridad por cuadrantes."""
 
-    # Paleta de colores BGR
+    # Paleta de colores táctica BGR
     COLOR_BG_DARK = (20, 20, 25)
     COLOR_PRIMARY = (235, 145, 0)      # Azul cian / acento
-    COLOR_ACCENT = (0, 215, 255)       # Amarillo / dorado
-    COLOR_SUCCESS = (50, 205, 50)      # Verde esmeralda
-    COLOR_DANGER = (50, 50, 235)       # Rojo intenso
+    COLOR_CYAN = (255, 220, 0)         # Cian brillante
+    COLOR_ACCENT = (0, 215, 255)       # Dorado / ámbar de activación
+    COLOR_SUCCESS = (50, 220, 50)      # Verde esmeralda de confirmación
+    COLOR_DANGER = (50, 50, 235)       # Rojo intenso de error
     COLOR_TEXT = (245, 245, 245)       # Blanco roto
     COLOR_MUTED = (140, 140, 140)      # Gris neutro
 
@@ -38,86 +42,155 @@ class SecurityHudRenderer:
     ) -> np.ndarray:
         """Renderiza todas las capas del HUD sobre el fotograma."""
         h, w = frame.shape[:2]
-        is_classical = "clas" in detection.mode.lower()
+        is_classical = "clas" in detection.mode.lower() or "cuad" in detection.mode.lower()
 
-        # 1. En modo clásico con ROI, dibujar el marco táctico de detección
-        if is_classical and detection.roi_rect is not None:
-            self._draw_classical_roi(frame, detection.roi_rect)
+        # 1. Si es modo clásico, dibujar los 4 cuadrantes tácticos holográficos
+        if is_classical:
+            self._draw_quadrants(frame, detection, decoder)
 
-        # 2. Dibujar anotaciones sobre la mano detectada (Bounding Box, esqueleto/contorno)
-        self._draw_hand_overlays(frame, detection)
+        # 2. Retícula táctica sobre el centroide de la mano detectado con cv2.moments
+        if detection.center is not None:
+            self._draw_target_reticle(frame, detection.center)
 
-        # 3. Barra superior translúcida con metadatos y FPS
+        # 3. Barra superior con metadatos, modo activo y FPS incrustados
         self._draw_top_bar(frame, detection.mode, fps, w)
 
-        # 4. Panel de dígitos del PIN (las 4 casillas de la clave)
+        # 4. Panel central superior con las 4 casillas del PIN
         self._draw_pin_slots(frame, decoder, w)
 
-        # 5. Estado de seguridad (Bloqueado, Acceso concedido o Error)
-        self._draw_status_banner(frame, decoder.state, w, h)
+        # 5. Notificación de estado (Bloqueado, Confirmando, Acceso Concedido o Error)
+        self._draw_status_banner(frame, decoder, detection, w)
 
-        # 6. Barra de progreso de estabilización del gesto
-        if decoder.state in (SecurityState.LOCKED, SecurityState.DIGIT_HOLDING):
-            self._draw_gesture_feedback(frame, detection, decoder, h, w)
-
-        # 7. Si es visión clásica, mostrar miniatura Picture-in-Picture (PiP) de la máscara
+        # 6. Miniatura Picture-in-Picture (PiP) de la máscara de movimiento/fondo
         if config.SHOW_MASK_PIP and is_classical and detection.skin_mask is not None:
             self._draw_mask_pip(frame, detection.skin_mask, h, w)
 
-        # 8. Barra inferior con controles y atajos de teclado
+        # 7. Barra inferior con controles y atajos de teclado
         self._draw_footer_shortcuts(frame, h, w)
 
         return frame
 
-    def _draw_classical_roi(self, frame: np.ndarray, roi_rect: Tuple[int, int, int, int]):
-        """Dibuja el marco táctico de la zona de interacción de visión clásica."""
-        rx, ry, rw, rh = roi_rect
-        color = (0, 230, 255)
+    def _draw_quadrants(
+        self,
+        frame: np.ndarray,
+        detection: HandDetectionResult,
+        decoder: SecuritySequenceDecoder
+    ):
+        """Dibuja los 4 cuadrantes interactivos en pantalla con respuesta dinámica."""
+        active_q = detection.active_quadrant
+        progress = decoder.hold_progress
 
-        # Marco con esquinas reforzadas de alta visibilidad
-        cv2.rectangle(frame, (rx, ry), (rx + rw, ry + rh), (45, 65, 45), 1)
-        k = 35
-        thick = 3
-        cv2.line(frame, (rx, ry), (rx + k, ry), color, thick)
-        cv2.line(frame, (rx, ry), (rx, ry + k), color, thick)
-        cv2.line(frame, (rx + rw, ry), (rx + rw - k, ry), color, thick)
-        cv2.line(frame, (rx + rw, ry), (rx + rw, ry + k), color, thick)
-        cv2.line(frame, (rx, ry + rh), (rx + k, ry + rh), color, thick)
-        cv2.line(frame, (rx, ry + rh), (rx, ry + rh - k), color, thick)
-        cv2.line(frame, (rx + rw, ry + rh), (rx + rw - k, ry + rh), color, thick)
-        cv2.line(frame, (rx + rw, ry + rh), (rx + rw, ry + rh - k), color, thick)
+        for q_id, q_data in config.QUADRANTS.items():
+            qx, qy, qw, qh = q_data["rect"]
+            is_active = (active_q == q_id)
+            ratio = 0.0
+            if detection.quadrant_ratios and q_id in detection.quadrant_ratios:
+                ratio = detection.quadrant_ratios[q_id]
 
-        label = "[ ZONA CLASICA: COLOCA AQUI LA MANO ]"
-        cv2.putText(frame, label, (rx + 8, ry - 12), self.font, 0.48, color, 1, cv2.LINE_AA)
+            # Fondo translúcido del panel
+            overlay = frame.copy()
+            if is_active:
+                bg_color = (15, 60, 75) if progress < 1.0 else (15, 80, 20)
+                alpha = 0.40
+                border_color = self.COLOR_SUCCESS if progress >= 1.0 else self.COLOR_ACCENT
+                thick = 3
+            else:
+                bg_color = (20, 25, 30)
+                alpha = 0.20
+                border_color = (80, 110, 120)
+                thick = 1
 
-        side_hint = "(Pulsa [T] para alternar lado Izq/Der)"
-        cv2.putText(frame, side_hint, (rx + 8, ry + rh + 20), self.font, 0.38, self.COLOR_MUTED, 1, cv2.LINE_AA)
+            cv2.rectangle(overlay, (qx, qy), (qx + qw, qy + qh), bg_color, -1)
+            cv2.addWeighted(overlay, alpha, frame, 1.0 - alpha, 0, frame)
+
+            # Marco y esquinas reforzadas estilo holograma
+            cv2.rectangle(frame, (qx, qy), (qx + qw, qy + qh), border_color, thick)
+            k = 32
+            k_color = border_color if is_active else (0, 220, 255)
+            k_thick = 3 if is_active else 2
+            cv2.line(frame, (qx, qy), (qx + k, qy), k_color, k_thick)
+            cv2.line(frame, (qx, qy), (qx, qy + k), k_color, k_thick)
+            cv2.line(frame, (qx + qw, qy), (qx + qw - k, qy), k_color, k_thick)
+            cv2.line(frame, (qx + qw, qy), (qx + qw, qy + k), k_color, k_thick)
+            cv2.line(frame, (qx, qy + qh), (qx + k, qy + qh), k_color, k_thick)
+            cv2.line(frame, (qx, qy + qh), (qx, qy + qh - k), k_color, k_thick)
+            cv2.line(frame, (qx + qw, qy + qh), (qx + qw - k, qy + qh), k_color, k_thick)
+            cv2.line(frame, (qx + qw, qy + qh), (qx + qw, qy + qh - k), k_color, k_thick)
+
+            # Número gigante del cuadrante en el centro
+            num_str = str(q_id)
+            num_color = self.COLOR_SUCCESS if (is_active and progress >= 1.0) else (self.COLOR_ACCENT if is_active else (180, 210, 220))
+            (nw, nh), _ = cv2.getTextSize(num_str, self.font, 2.8, 5)
+            num_x = qx + (qw - nw) // 2
+            num_y = qy + (qh + nh) // 2 - 10
+            cv2.putText(frame, num_str, (num_x, num_y), self.font, 2.8, num_color, 5, cv2.LINE_AA)
+
+            # Título de posición (ARRIBA - IZQ, etc.)
+            title = q_data["name"]
+            cv2.putText(frame, title, (qx + 14, qy + 26), self.font, 0.48, k_color, 1, cv2.LINE_AA)
+
+            # Barra de progreso de confirmación si este cuadrante está activo
+            if is_active:
+                bar_x = qx + 18
+                bar_y = qy + qh - 32
+                bar_w = qw - 36
+                bar_h = 14
+
+                # Fondo de la barra
+                cv2.rectangle(frame, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (25, 25, 30), -1)
+                fill_w = int(bar_w * progress)
+                fill_col = self.COLOR_SUCCESS if progress >= 1.0 else self.COLOR_ACCENT
+                if fill_w > 0:
+                    cv2.rectangle(frame, (bar_x, bar_y), (bar_x + fill_w, bar_y + bar_h), fill_col, -1)
+                cv2.rectangle(frame, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (100, 100, 110), 1)
+
+                prog_txt = f"CONFIRMANDO: {int(progress * 100)}%"
+                cv2.putText(frame, prog_txt, (bar_x, bar_y - 8), self.font, 0.40, fill_col, 1, cv2.LINE_AA)
+            else:
+                # Indicador tenue de presencia
+                pct = int(min(1.0, ratio / config.QUADRANT_ACTIVATION_THRESHOLD) * 100)
+                hint = f"Sensor: {pct}%"
+                cv2.putText(frame, hint, (qx + 14, qy + qh - 14), self.font, 0.38, (120, 135, 140), 1, cv2.LINE_AA)
+
+    def _draw_target_reticle(self, frame: np.ndarray, center: Tuple[int, int]):
+        """Dibuja una retícula de seguimiento cibernética sobre el centroide."""
+        cx, cy = center
+        r = 22
+        col = (0, 235, 255)
+        cv2.circle(frame, (cx, cy), r, col, 2, cv2.LINE_AA)
+        cv2.circle(frame, (cx, cy), 4, (0, 255, 0), -1, cv2.LINE_AA)
+        # Líneas de mira en cruz
+        cv2.line(frame, (cx - r - 8, cy), (cx - r + 4, cy), col, 2)
+        cv2.line(frame, (cx + r - 4, cy), (cx + r + 8, cy), col, 2)
+        cv2.line(frame, (cx, cy - r - 8), (cx, cy - r + 4), col, 2)
+        cv2.line(frame, (cx, cy + r - 4), (cx, cy + r + 8), col, 2)
+        cv2.putText(frame, "MANO", (cx + r + 6, cy + 5), self.font, 0.40, col, 1, cv2.LINE_AA)
 
     def _draw_top_bar(self, frame: np.ndarray, mode: str, fps: float, w: int):
-        """Dibuja la barra de información superior con título, modo y FPS."""
+        """Barra superior translúcida con metadatos y tasa de refresco (FPS)."""
         overlay = frame.copy()
         cv2.rectangle(overlay, (0, 0), (w, 52), self.COLOR_BG_DARK, -1)
-        cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
+        cv2.addWeighted(overlay, 0.80, frame, 0.20, 0, frame)
 
-        cv2.putText(frame, "WILDWING", (20, 34), self.font, 0.85, (0, 230, 255), 2, cv2.LINE_AA)
-        cv2.putText(frame, "|  FASE DE SEGURIDAD", (180, 34), self.font, 0.65, self.COLOR_TEXT, 2, cv2.LINE_AA)
+        cv2.putText(frame, "WILDWING", (20, 35), self.font, 0.85, (0, 230, 255), 2, cv2.LINE_AA)
+        cv2.putText(frame, "|  FASE DE SEGURIDAD (PIN CUADRANTES)", (180, 35), self.font, 0.58, self.COLOR_TEXT, 2, cv2.LINE_AA)
 
         is_mp = "mediapipe" in mode.lower()
-        mode_text = f"DETECTOR: {'MEDIAPIPE' if is_mp else 'CLASICO HSV'}"
-        mode_color = (255, 200, 50) if is_mp else (50, 255, 200)
-        cv2.putText(frame, mode_text, (w - 410, 34), self.font, 0.55, mode_color, 2, cv2.LINE_AA)
+        mode_text = f"DETECTOR: {'MEDIAPIPE' if is_mp else 'CLASICO CUADRANTES'}"
+        mode_col = (255, 200, 50) if is_mp else (50, 255, 200)
+        cv2.putText(frame, mode_text, (w - 470, 35), self.font, 0.55, mode_col, 2, cv2.LINE_AA)
 
         fps_text = f"FPS: {fps:04.1f}"
-        cv2.putText(frame, fps_text, (w - 130, 34), self.font, 0.65, (0, 255, 128), 2, cv2.LINE_AA)
+        cv2.putText(frame, fps_text, (w - 130, 35), self.font, 0.65, (0, 255, 128), 2, cv2.LINE_AA)
 
     def _draw_pin_slots(self, frame: np.ndarray, decoder: SecuritySequenceDecoder, w: int):
-        """Renderiza las 4 casillas interactivas del código PIN."""
+        """Renderiza las 4 casillas interactivas del código PIN en la zona superior central."""
         num_slots = decoder.pin_length
-        slot_w, slot_h = 75, 75
-        spacing = 18
+        slot_w, slot_h = 70, 70
+        spacing = 16
         total_w = (num_slots * slot_w) + ((num_slots - 1) * spacing)
         start_x = (w - total_w) // 2
-        y = 68
+        y = 66
 
         for i in range(num_slots):
             sx = start_x + i * (slot_w + spacing)
@@ -131,7 +204,7 @@ class SecurityHudRenderer:
                 bg_color = (25, 25, 60)
             elif is_filled:
                 border_color = (0, 230, 255)
-                bg_color = (40, 40, 55)
+                bg_color = (40, 45, 60)
             else:
                 border_color = self.COLOR_MUTED
                 bg_color = (25, 25, 30)
@@ -148,149 +221,56 @@ class SecurityHudRenderer:
             else:
                 cv2.circle(frame, (sx + slot_w // 2, y + slot_h // 2), 6, self.COLOR_MUTED, -1)
 
-    def _draw_status_banner(self, frame: np.ndarray, state: SecurityState, w: int, h: int):
-        """Muestra una franja de notificación con el estado del sistema."""
-        y = 162
+    def _draw_status_banner(
+        self,
+        frame: np.ndarray,
+        decoder: SecuritySequenceDecoder,
+        detection: HandDetectionResult,
+        w: int
+    ):
+        """Muestra una franja táctica con el estado de la autenticación e instrucciones."""
+        y = 156
+        state = decoder.state
+
         if state == SecurityState.ACCESS_GRANTED:
             banner_text = "ACCESO PERMITIDO - CLAVE CORRECTA"
             color = self.COLOR_SUCCESS
         elif state == SecurityState.ACCESS_DENIED:
             banner_text = "CLAVE INCORRECTA - REINICIANDO BUFFER"
             color = self.COLOR_DANGER
-        elif state == SecurityState.DIGIT_HOLDING:
-            banner_text = "REGISTRANDO DIGITO... MANTEN LA MANO FIJA"
+        elif state == SecurityState.DIGIT_HOLDING and detection.active_quadrant is not None:
+            banner_text = f"MANTEN LA MANO EN EL CUADRANTE [ {detection.active_quadrant} ]"
             color = self.COLOR_ACCENT
         else:
-            banner_text = "SISTEMA BLOQUEADO - MUESTRA DEDOS (0 A 5)"
-            color = (0, 180, 255)
+            current_digit_idx = len(decoder.entered_pin) + 1
+            banner_text = f"INTRODUCE EL DIGITO {current_digit_idx} DE {decoder.pin_length} (MUEVE LA MANO A UN CUADRANTE)"
+            color = (0, 210, 255)
 
-        (tw, th), _ = cv2.getTextSize(banner_text, self.font, 0.65, 2)
+        (tw, th), _ = cv2.getTextSize(banner_text, self.font, 0.58, 2)
         x = (w - tw) // 2
 
         overlay = frame.copy()
         cv2.rectangle(overlay, (x - 14, y - th - 8), (x + tw + 14, y + 8), self.COLOR_BG_DARK, -1)
-        cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
+        cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
         cv2.rectangle(frame, (x - 14, y - th - 8), (x + tw + 14, y + 8), color, 1)
-        cv2.putText(frame, banner_text, (x, y), self.font, 0.65, color, 2, cv2.LINE_AA)
-
-    def _draw_gesture_feedback(
-        self,
-        frame: np.ndarray,
-        detection: HandDetectionResult,
-        decoder: SecuritySequenceDecoder,
-        h: int,
-        w: int
-    ):
-        """Dibuja la barra de progreso de confirmación de dígito."""
-        bar_w = 420
-        bar_h = 16
-        bx = (w - bar_w) // 2
-        by = h - 90
-
-        progress = decoder.hold_progress
-
-        cv2.rectangle(frame, (bx - 2, by - 2), (bx + bar_w + 2, by + bar_h + 2), (40, 40, 45), -1)
-
-        fill_w = int(bar_w * progress)
-        fill_color = self.COLOR_SUCCESS if progress >= 1.0 else (0, 215, 255)
-        if fill_w > 0:
-            cv2.rectangle(frame, (bx, by), (bx + fill_w, by + bar_h), fill_color, -1)
-
-        cv2.rectangle(frame, (bx - 2, by - 2), (bx + bar_w + 2, by + bar_h + 2), self.COLOR_MUTED, 1)
-
-        if decoder.candidate_digit is not None and decoder.candidate_digit >= 0:
-            prompt = f"Digito detectado: [ {decoder.candidate_digit} ]  -  Confirmando: {int(progress * 100)}%"
-            pcolor = (0, 240, 255)
-        else:
-            prompt = "Coloca tu mano mostrando un numero (0 a 5 dedos)"
-            pcolor = self.COLOR_MUTED
-
-        (tw, th), _ = cv2.getTextSize(prompt, self.font, 0.55, 1)
-        cv2.putText(frame, prompt, ((w - tw) // 2, by - 12), self.font, 0.55, pcolor, 1, cv2.LINE_AA)
-
-    def _draw_hand_overlays(self, frame: np.ndarray, detection: HandDetectionResult):
-        """Superpone las anotaciones geométricas sobre la mano."""
-        if detection.bbox is None:
-            return
-
-        x, y, bw, bh = detection.bbox
-
-        # 1. Bounding Box dinámico
-        cv2.rectangle(frame, (x, y), (x + bw, y + bh), (0, 220, 255), 1)
-        corner_len = min(20, max(8, bw // 4), max(8, bh // 4))
-        cv2.line(frame, (x, y), (x + corner_len, y), (0, 255, 255), 3)
-        cv2.line(frame, (x, y), (x, y + corner_len), (0, 255, 255), 3)
-        cv2.line(frame, (x + bw, y), (x + bw - corner_len, y), (0, 255, 255), 3)
-        cv2.line(frame, (x + bw, y), (x + bw, y + corner_len), (0, 255, 255), 3)
-        cv2.line(frame, (x, y + bh), (x + corner_len, y + bh), (0, 255, 255), 3)
-        cv2.line(frame, (x, y + bh), (x, y + bh - corner_len), (0, 255, 255), 3)
-        cv2.line(frame, (x + bw, y + bh), (x + bw - corner_len, y + bh), (0, 255, 255), 3)
-        cv2.line(frame, (x + bw, y + bh), (x + bw, y + bh - corner_len), (0, 255, 255), 3)
-
-        if detection.fingers >= 0:
-            badge = f"Dedos: {detection.fingers}"
-            cv2.rectangle(frame, (x, y - 26), (x + 110, y), (0, 220, 255), -1)
-            cv2.putText(frame, badge, (x + 6, y - 7), self.font, 0.55, (10, 10, 15), 2, cv2.LINE_AA)
-
-        # 2. Si es Visión Clásica:
-        # Dibujar Círculo de la Palma (Distance Transform)
-        if detection.palm_circle is not None:
-            (pcx, pcy), pradius = detection.palm_circle
-            cv2.circle(frame, (pcx, pcy), pradius, (0, 255, 200), 2)
-            cv2.circle(frame, (pcx, pcy), 4, (0, 255, 200), -1)
-
-        # Dibujar Puntas de Dedos extendidas identificadas
-        if detection.finger_tips is not None:
-            for tx, ty in detection.finger_tips:
-                cv2.circle(frame, (tx, ty), 7, (0, 215, 255), -1)
-                cv2.circle(frame, (tx, ty), 10, (255, 255, 255), 1)
-
-        # Dibujar Contorno y Convex Hull
-        if detection.contour is not None:
-            cv2.drawContours(frame, [detection.contour], -1, (100, 220, 100), 1)
-
-        if detection.hull_points is not None:
-            cv2.drawContours(frame, [detection.hull_points], -1, (255, 0, 120), 1)
-
-        if detection.defects_points is not None:
-            for pt in detection.defects_points:
-                cv2.circle(frame, pt, 5, (0, 0, 255), -1)
-
-        # 3. Si es MediaPipe: dibujar esqueleto
-        if detection.landmarks is not None:
-            connections = [
-                (0, 1), (1, 2), (2, 3), (3, 4),        # Pulgar
-                (0, 5), (5, 6), (6, 7), (7, 8),        # Índice
-                (0, 9), (9, 10), (10, 11), (11, 12),    # Corazón
-                (0, 13), (13, 14), (14, 15), (15, 16), # Anular
-                (0, 17), (17, 18), (18, 19), (19, 20), # Meñique
-                (5, 9), (9, 13), (13, 17)              # Palma
-            ]
-            for p1_idx, p2_idx in connections:
-                cv2.line(frame, detection.landmarks[p1_idx], detection.landmarks[p2_idx],
-                         (0, 255, 150), 2, cv2.LINE_AA)
-
-            for pt in detection.landmarks:
-                cv2.circle(frame, pt, 4, (0, 150, 255), -1)
+        cv2.putText(frame, banner_text, (x, y), self.font, 0.58, color, 2, cv2.LINE_AA)
 
     def _draw_mask_pip(self, frame: np.ndarray, mask: np.ndarray, h: int, w: int):
-        """Muestra una miniatura (PiP) de la máscara de piel binaria en la esquina inferior derecha."""
-        pip_w, pip_h = 180, 135
-        pip_x = w - pip_w - 20
+        """Muestra una miniatura (PiP) de la máscara de movimiento y fondo en la parte inferior central."""
+        pip_w, pip_h = 160, 90
+        pip_x = (w - pip_w) // 2
         pip_y = h - pip_h - 45
 
-        # Redimensionar la máscara binaria a 3 canales BGR
         resized_mask = cv2.resize(mask, (pip_w, pip_h))
         color_mask = cv2.cvtColor(resized_mask, cv2.COLOR_GRAY2BGR)
 
-        # Marco y superposición
         frame[pip_y:pip_y+pip_h, pip_x:pip_x+pip_w] = color_mask
-        cv2.rectangle(frame, (pip_x, pip_y), (pip_x + pip_w, pip_y + pip_h), (0, 230, 255), 2)
-        cv2.putText(frame, "MASCARA PIEL (PIP)", (pip_x + 5, pip_y - 6), self.font, 0.42, (0, 230, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(frame, (pip_x, pip_y), (pip_x + pip_w, pip_y + pip_h), (0, 230, 255), 1)
+        cv2.putText(frame, "SENSOR MOVIMIENTO", (pip_x + 5, pip_y - 6), self.font, 0.38, (0, 230, 255), 1, cv2.LINE_AA)
 
     def _draw_footer_shortcuts(self, frame: np.ndarray, h: int, w: int):
-        """Barra de atajos y ayuda en la parte inferior."""
-        shortcuts = "[R] Reset PIN  |  [M] MediaPipe/Clasico  |  [T] Cambiar Lado ROI  |  [C] Camara  |  [Q] Salir"
+        """Barra de atajos y controles en la parte inferior."""
+        shortcuts = "[R] Reset PIN   |   [B] Recalibrar Fondo   |   [M] Alternar MediaPipe   |   [C] Cambiar Camara   |   [Q] Salir"
         (tw, th), _ = cv2.getTextSize(shortcuts, self.font, 0.42, 1)
         x = (w - tw) // 2
 

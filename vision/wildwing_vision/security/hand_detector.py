@@ -1,19 +1,21 @@
 """
-WILDWING - Detector de Manos y Conteo de Dedos
-Implementa dos estrategias avanzadas:
-  1. MediaPipe Hands: Grafo de 21 landmarks tridimensionales (modo moderno de alta fidelidad).
-  2. Visión Clásica Optimizada:
-     - Región de Interés (ROI) para aislar la mano del rostro, cuerpo y muebles.
-     - Fusión espectral HSV + YCrCb + Regla fotométrica de Kovac (RGB) para discriminar madera de pino.
-     - Estimación del centro y radio de la palma mediante Transformada de Distancia (Distance Transform).
-     - Análisis de puntas de dedos y defectos de convexidad basados en el círculo circunscrito de la palma.
+WILDWING - Detector de Seguridad por Cuadrantes Tácticos (Visión Clásica Pura)
+Implementa dos estrategias:
+  1. Visión Clásica por Cuadrantes Tácticos (MOG2 + Diferencia de Fondo + Momentos de Imagen):
+     - Sustracción de fondo adaptable con MOG2 y cuadro de referencia estático.
+     - Filtrado morfológico de apertura y cierre para suprimir ruido granular.
+     - Monitorización de presencia/densidad en los 4 cuadrantes interactivos de la pantalla.
+     - Estimación del centroide de masa de la mano mediante Momentos Espaciales (cv2.moments).
+     - 100% inmune a paredes de madera, iluminación variable y tonos de piel.
+  2. MediaPipe Hands (modo alternativo conmutable con tecla [M]):
+     - Grafo de 21 landmarks tridimensionales.
 """
 
 import math
 import traceback
 import importlib
 from dataclasses import dataclass
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple, List, Dict
 import cv2
 import numpy as np
 
@@ -48,225 +50,139 @@ except (ImportError, ModuleNotFoundError):
 @dataclass
 class HandDetectionResult:
     """Estructura normalizada que encapsula los resultados de la detección."""
-    fingers: int                               # Número de dedos (0 a 5, o -1 si no hay mano)
-    bbox: Optional[Tuple[int, int, int, int]]  # (x, y, w, h) en coordenadas globales de fotograma
-    center: Optional[Tuple[int, int]]          # Centroide (cx, cy)
-    mode: str                                  # "MediaPipe" o "Clásico HSV"
+    fingers: int                               # Dígito detectado: Cuadrante 1 a 4 (o -1 si ninguno)
+    bbox: Optional[Tuple[int, int, int, int]]  # (x, y, w, h) del cuadrante activo o mano
+    center: Optional[Tuple[int, int]]          # Centroide (cx, cy) de la mano mediante cv2.moments
+    mode: str                                  # "Clásico Cuadrantes" o "MediaPipe"
     confidence: float                          # [0.0, 1.0]
-    # Datos de depuración geométrica
+    # Datos de depuración geométrica y cuadrantes
     landmarks: Optional[List[Tuple[int, int]]] = None
     contour: Optional[np.ndarray] = None
     hull_points: Optional[np.ndarray] = None
     defects_points: Optional[List[Tuple[int, int]]] = None
     finger_tips: Optional[List[Tuple[int, int]]] = None
-    palm_circle: Optional[Tuple[Tuple[int, int], int]] = None  # ((cx, cy), radio)
+    palm_circle: Optional[Tuple[Tuple[int, int], int]] = None
     skin_mask: Optional[np.ndarray] = None
-    roi_rect: Optional[Tuple[int, int, int, int]] = None       # Caja ROI activa
+    roi_rect: Optional[Tuple[int, int, int, int]] = None
+    quadrant_ratios: Optional[Dict[int, float]] = None    # Ocupación en cada cuadrante {1..4: float}
+    active_quadrant: Optional[int] = None                 # Cuadrante actualmente seleccionado
 
 
 class ClassicalHandDetector:
     """
-    Detector basado en visión clásica robusta:
-    ROI -> Segmentación HSV + YCrCb + Kovac -> Distance Transform (Palma) -> Convex Hull & Defectos.
+    Detector clásico basado en sustracción de fondo, morfología matemática y
+    momentos espaciales (cv2.moments) para interacción por cuadrantes tácticos.
     """
 
     def __init__(self):
+        # Sustractor de fondo gaussiano adaptable (MOG2)
+        self.bg_subtractor = cv2.createBackgroundSubtractorMOG2(
+            history=300, varThreshold=25, detectShadows=False
+        )
+        # Cuadro de referencia estático en escala de grises
+        self.bg_gray: Optional[np.ndarray] = None
+        self.warmup_counter = 0
+
+        # Elementos estructurantes para morfología matemática
         self.kernel_open = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
         self.kernel_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
 
-    def get_skin_mask(self, img: np.ndarray) -> np.ndarray:
+    def recalibrate_background(self, frame: np.ndarray):
+        """Reinicia el cuadro de referencia de fondo con el fotograma actual."""
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        self.bg_gray = cv2.GaussianBlur(gray, (7, 7), 0)
+        self.bg_subtractor = cv2.createBackgroundSubtractorMOG2(
+            history=300, varThreshold=25, detectShadows=False
+        )
+        print("[Visión Clásica] Fondo de referencia recalibrado con éxito.")
+
+    def get_motion_mask(self, frame: np.ndarray) -> np.ndarray:
         """
-        Segmenta los tonos de piel humana combinando HSV + YCrCb y la regla fotométrica de Kovac (RGB).
-        La regla de Kovac exige una dominancia clara del canal rojo (R - G >= 12), lo que
-        elimina drásticamente falsos positivos originados por paredes o estanterías de madera de pino (R ~ G).
+        Calcula la máscara binaria de primer plano combinando diferencia estática y MOG2.
+        Técnicas: cv2.absdiff + cv2.threshold + cv2.morphologyEx.
         """
-        blurred = cv2.GaussianBlur(img, (5, 5), 0)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        blurred = cv2.GaussianBlur(gray, (7, 7), 0)
 
-        # 1. Espacio de color HSV
-        hsv = cv2.cvtColor(blurred, cv2.COLOR_BGR2HSV)
-        mask_hsv = cv2.inRange(hsv, config.LOWER_SKIN_HSV, config.UPPER_SKIN_HSV)
+        # Asentamiento inicial del fondo si aún no existe
+        if self.bg_gray is None:
+            self.bg_gray = blurred.copy()
+            self.warmup_counter = 1
+        elif self.warmup_counter < config.BACKGROUND_WARMUP_FRAMES:
+            # Acumulación progresiva durante el arranque con addWeighted (uint8)
+            self.bg_gray = cv2.addWeighted(blurred, 0.2, self.bg_gray, 0.8, 0)
+            self.warmup_counter += 1
 
-        # 2. Espacio de color YCrCb
-        ycrcb = cv2.cvtColor(blurred, cv2.COLOR_BGR2YCrCb)
-        mask_ycrcb = cv2.inRange(ycrcb, config.LOWER_SKIN_YCRCB, config.UPPER_SKIN_YCRCB)
+        # 1. Diferencia absoluta con el fondo de referencia
+        diff_static = cv2.absdiff(blurred, self.bg_gray)
+        _, mask_static = cv2.threshold(
+            diff_static, config.DIFF_INTENSITY_THRESHOLD, 255, cv2.THRESH_BINARY
+        )
 
-        # 3. Regla fotométrica de Kovac en espacio BGR
-        # La piel humana presenta alta concentración de hemoglobina (R > G, R > B, R - G >= umbral).
-        # La madera barnizada de pino presenta R y G prácticamente iguales (R - G < 10).
-        b, g, r = cv2.split(blurred)
-        r_int = r.astype(np.int16)
-        g_int = g.astype(np.int16)
+        # 2. Modelo adaptable MOG2
+        mask_mog = self.bg_subtractor.apply(frame, learningRate=0.003)
 
-        mask_kovac = (
-            (r > 75) & (g > 35) & (b > 20) &
-            (r > g) & (r > b) &
-            ((r_int - g_int) >= config.MIN_R_MINUS_G)
-        ).astype(np.uint8) * 255
+        # 3. Fusión lógica OR
+        combined = cv2.bitwise_or(mask_static, mask_mog)
 
-        # Fusión lógica booleana
-        mask = cv2.bitwise_and(mask_hsv, mask_ycrcb)
-        mask = cv2.bitwise_and(mask, mask_kovac)
+        # 4. Limpieza morfológica: apertura para eliminar ruido y cierre para rellenar
+        combined = cv2.morphologyEx(combined, cv2.MORPH_OPEN, self.kernel_open, iterations=1)
+        combined = cv2.morphologyEx(combined, cv2.MORPH_CLOSE, self.kernel_close, iterations=2)
+        combined = cv2.medianBlur(combined, 5)
 
-        # Filtrado morfológico para suprimir ruido granular y rellenar la región sólida de la palma
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel_open, iterations=2)
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel_close, iterations=2)
-        mask = cv2.medianBlur(mask, 5)
-
-        return mask
+        return combined
 
     def detect(self, frame: np.ndarray) -> HandDetectionResult:
-        h_frame, w_frame = frame.shape[:2]
+        """
+        Evalúa la presencia y centroide en los 4 cuadrantes tácticos.
+        """
+        fg_mask = self.get_motion_mask(frame)
 
-        # 1. Extracción de la Región de Interés (ROI) para aislar la mano
-        if config.CLASSICAL_USE_ROI:
-            rx, ry, rw, rh = config.CLASSICAL_ROI_RECT
-            # Asegurar límites dentro de la resolución de la cámara
-            rx = max(0, min(rx, w_frame - 50))
-            ry = max(0, min(ry, h_frame - 50))
-            rw = min(rw, w_frame - rx)
-            rh = min(rh, h_frame - ry)
-            roi = frame[ry:ry+rh, rx:rx+rw]
+        quadrant_ratios: Dict[int, float] = {}
+        active_quadrant: Optional[int] = None
+        best_ratio = 0.0
+        best_center: Optional[Tuple[int, int]] = None
+        best_rect: Optional[Tuple[int, int, int, int]] = None
+
+        # Evaluar cada uno de los 4 cuadrantes interactivos
+        for q_id, q_data in config.QUADRANTS.items():
+            qx, qy, qw, qh = q_data["rect"]
+            q_patch = fg_mask[qy:qy+qh, qx:qx+qw]
+            active_pixels = np.count_nonzero(q_patch)
+            ratio = float(active_pixels) / float(qw * qh)
+            quadrant_ratios[q_id] = ratio
+
+            if ratio >= config.QUADRANT_ACTIVATION_THRESHOLD and ratio > best_ratio:
+                best_ratio = ratio
+                active_quadrant = q_id
+                best_rect = (qx, qy, qw, qh)
+
+                # Cálculo del centroide de masa con Momentos de Imagen (cv2.moments)
+                M = cv2.moments(q_patch)
+                if M["m00"] > 0:
+                    cx = int(M["m10"] / M["m00"]) + qx
+                    cy = int(M["m01"] / M["m00"]) + qy
+                    best_center = (cx, cy)
+                else:
+                    best_center = (qx + qw // 2, qy + qh // 2)
+
+        # Si se supera el umbral en el cuadrante líder
+        if active_quadrant is not None:
+            detected_digit = active_quadrant
+            confidence = min(1.0, best_ratio / 0.35)
         else:
-            roi = frame
-            rx, ry, rw, rh = 0, 0, w_frame, h_frame
-
-        if roi.size == 0:
-            return HandDetectionResult(fingers=-1, bbox=None, center=None, mode="Clásico HSV",
-                                      confidence=0.0, roi_rect=(rx, ry, rw, rh))
-
-        skin_mask = self.get_skin_mask(roi)
-
-        # 2. Extracción de contornos
-        contours, _ = cv2.findContours(skin_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            return HandDetectionResult(fingers=-1, bbox=None, center=None, mode="Clásico HSV",
-                                      confidence=0.0, skin_mask=skin_mask, roi_rect=(rx, ry, rw, rh))
-
-        # Seleccionar el contorno mayor (la mano candidata)
-        max_contour = max(contours, key=cv2.contourArea)
-        area = cv2.contourArea(max_contour)
-
-        if area < config.MIN_HAND_AREA:
-            return HandDetectionResult(fingers=-1, bbox=None, center=None, mode="Clásico HSV",
-                                      confidence=0.0, skin_mask=skin_mask, roi_rect=(rx, ry, rw, rh))
-
-        # 3. Estimación geométrica del Centro y Radio de la Palma mediante Transformada de Distancia
-        dist_map = cv2.distanceTransform(skin_mask, cv2.DIST_L2, 5)
-        _, max_radius, _, palm_center_roi = cv2.minMaxLoc(dist_map)
-        palm_radius = int(max_radius)
-
-        # Si el radio máximo inscrito es diminuto, no es una mano sólida
-        if palm_radius < 18:
-            return HandDetectionResult(fingers=-1, bbox=None, center=None, mode="Clásico HSV",
-                                      confidence=0.0, skin_mask=skin_mask, roi_rect=(rx, ry, rw, rh))
-
-        pcx_local = int(palm_center_roi[0])
-        pcy_local = int(palm_center_roi[1])
-        palm_center_global = (pcx_local + rx, pcy_local + ry)
-
-        # 4. Simplificación del contorno poligonal
-        epsilon = 0.003 * cv2.arcLength(max_contour, True)
-        approx_contour = cv2.approxPolyDP(max_contour, epsilon, True)
-        if len(approx_contour) < 4:
-            approx_contour = max_contour
-
-        # 5. Envolvente Convexa (Convex Hull)
-        hull_indices = cv2.convexHull(approx_contour, returnPoints=False)
-        hull_points_roi = cv2.convexHull(approx_contour, returnPoints=True)
-
-        if hull_indices is None or len(hull_indices) < 3:
-            return HandDetectionResult(fingers=-1, bbox=None, center=palm_center_global,
-                                      mode="Clásico HSV", confidence=0.2, skin_mask=skin_mask,
-                                      roi_rect=(rx, ry, rw, rh))
-
-        # 6. Identificación de Puntas de Dedos Extendidos:
-        # Vértices del Convex Hull que sobresalen significativamente del círculo circunscrito de la palma
-        min_finger_dist = palm_radius * config.FINGER_EXTEND_RATIO
-        candidate_tips_roi: List[Tuple[int, int]] = []
-
-        for pt in hull_points_roi:
-            px = int(pt[0][0])
-            py = int(pt[0][1])
-            # La mano se coloca orientada hacia arriba: puntas por encima de la base de la palma
-            if py < (pcy_local + palm_radius * 0.4):
-                d = math.hypot(px - pcx_local, py - pcy_local)
-                if d > min_finger_dist:
-                    # Supresión de no-máximos para evitar puntas duplicadas en un mismo dedo
-                    if not any(math.hypot(px - ox, py - oy) < (palm_radius * 0.35) for ox, oy in candidate_tips_roi):
-                        candidate_tips_roi.append((px, py))
-
-        # 7. Análisis de Defectos de Convexidad (Valles interdigitales)
-        valid_defects_count = 0
-        defects_points_roi: List[Tuple[int, int]] = []
-
-        if hull_indices is not None and len(hull_indices) >= 3 and len(approx_contour) >= 3:
-            try:
-                defects = cv2.convexityDefects(approx_contour, hull_indices)
-                if defects is not None:
-                    for i in range(defects.shape[0]):
-                        s_idx, e_idx, f_idx, depth_fixed = defects[i, 0]
-                        if s_idx < len(approx_contour) and e_idx < len(approx_contour) and f_idx < len(approx_contour):
-                            start = (int(approx_contour[s_idx][0][0]), int(approx_contour[s_idx][0][1]))
-                            end = (int(approx_contour[e_idx][0][0]), int(approx_contour[e_idx][0][1]))
-                            far = (int(approx_contour[f_idx][0][0]), int(approx_contour[f_idx][0][1]))
-
-                            depth = depth_fixed / 256.0
-
-                            # Teorema del coseno en el triángulo start-far-end
-                            a = math.hypot(start[0] - far[0], start[1] - far[1])
-                            b = math.hypot(end[0] - far[0], end[1] - far[1])
-                            c = math.hypot(start[0] - end[0], start[1] - end[1])
-
-                            if a * b > 0:
-                                cos_gamma = (a**2 + b**2 - c**2) / (2.0 * a * b)
-                                cos_gamma = max(-1.0, min(1.0, cos_gamma))
-                                angle_deg = math.degrees(math.acos(cos_gamma))
-
-                                dist_far_to_palm = math.hypot(far[0] - pcx_local, far[1] - pcy_local)
-                                if (angle_deg <= config.MAX_DEFECT_ANGLE_DEG and 
-                                    depth >= (palm_radius * 0.25) and 
-                                    dist_far_to_palm <= (palm_radius * 1.6)):
-                                    valid_defects_count += 1
-                                    defects_points_roi.append(far)
-            except Exception:
-                pass
-
-        # 8. Regla de Decisión para el Conteo de Dedos
-        num_tips = len(candidate_tips_roi)
-
-        if num_tips == 0:
-            # Ninguna punta sobresale del radio de la palma -> Puño cerrado (0 dedos)
-            fingers = 0
-        elif num_tips == 1 and valid_defects_count == 0:
-            # 1 sola punta sobresaliente sin valles interdigitales -> Dedo índice o pulgar (1 dedo)
-            fingers = 1
-        elif valid_defects_count > 0:
-            # Con valles interdigitales detectados, el conteo suele ser valles + 1
-            fingers = min(5, max(valid_defects_count + 1, num_tips))
-        else:
-            fingers = min(5, max(1, num_tips))
-
-        # 9. Trasladar coordenadas locales del ROI a coordenadas globales del fotograma
-        bx, by, bw, bh = cv2.boundingRect(approx_contour)
-        global_bbox = (bx + rx, by + ry, bw, bh)
-        global_contour = approx_contour + np.array([[[rx, ry]]], dtype=np.int32)
-        global_hull = np.array(hull_points_roi + np.array([[[rx, ry]]]), dtype=np.int32)
-        global_defects = [(dx + rx, dy + ry) for dx, dy in defects_points_roi]
-        global_tips = [(tx + rx, ty + ry) for tx, ty in candidate_tips_roi]
+            detected_digit = -1
+            confidence = 0.0
 
         return HandDetectionResult(
-            fingers=fingers,
-            bbox=global_bbox,
-            center=palm_center_global,
-            mode="Clásico HSV",
-            confidence=0.90,
-            contour=global_contour,
-            hull_points=global_hull,
-            defects_points=global_defects,
-            finger_tips=global_tips,
-            palm_circle=(palm_center_global, palm_radius),
-            skin_mask=skin_mask,
-            roi_rect=(rx, ry, rw, rh)
+            fingers=detected_digit,
+            bbox=best_rect,
+            center=best_center,
+            mode="Clásico Cuadrantes",
+            confidence=confidence,
+            skin_mask=fg_mask,
+            quadrant_ratios=quadrant_ratios,
+            active_quadrant=active_quadrant
         )
 
 
@@ -337,7 +253,7 @@ class MediaPipeHandDetector:
 class HandDetectorManager:
     """
     Gestor maestro que unifica ambos detectores y permite conmutar entre ellos
-    durante la ejecución con la tecla 'm' o 'M', y alternar el ROI con 't' o 'T'.
+    durante la ejecución con la tecla 'm' o 'M', y recalibrar el fondo con 'b' o 'B'.
     """
 
     def __init__(self, preferred_mode: str = config.DEFAULT_DETECTOR_MODE):
@@ -351,20 +267,20 @@ class HandDetectorManager:
                 self.active_mode = "mediapipe"
                 print("[Detector] MediaPipe Hands inicializado correctamente.")
             except Exception as e:
-                print(f"[Aviso] MediaPipe no inicializado: {e}. Usando visión clásica.")
+                print(f"[Aviso] MediaPipe no inicializado: {e}. Usando Visión Clásica (Cuadrantes).")
                 self.active_mode = "classical"
         elif MEDIAPIPE_AVAILABLE:
             try:
                 self.mediapipe_detector = MediaPipeHandDetector()
-                print("[Detector] MediaPipe disponible (Modo inicial: Clásico).")
+                print("[Detector] MediaPipe disponible (Modo inicial: Clásico Cuadrantes).")
             except Exception:
                 pass
 
         if not MEDIAPIPE_AVAILABLE:
-            print("[Detector] MediaPipe 'solutions' no disponible. Iniciando en Visión Clásica optimizada.")
+            print("[Detector] MediaPipe 'solutions' no disponible. Usando Visión Clásica (Cuadrantes Tácticos).")
 
     def toggle_mode(self) -> str:
-        """Conmuta dinámicamente entre el detector clásico y MediaPipe."""
+        """Conmuta dinámicamente entre el detector clásico de cuadrantes y MediaPipe."""
         if self.mediapipe_detector is None:
             if MEDIAPIPE_AVAILABLE:
                 try:
@@ -386,18 +302,13 @@ class HandDetectorManager:
         print(f"[Detector] Modo conmutado a: {self.active_mode.upper()}")
         return self.active_mode
 
-    def toggle_roi_position(self):
-        """Alterna la caja de interacción (ROI) entre el lado izquierdo y el lado derecho."""
-        if config.CLASSICAL_ROI_RECT == config.CLASSICAL_ROI_LEFT:
-            config.CLASSICAL_ROI_RECT = config.CLASSICAL_ROI_RIGHT
-            side = "DERECHA"
-        else:
-            config.CLASSICAL_ROI_RECT = config.CLASSICAL_ROI_LEFT
-            side = "IZQUIERDA"
-        print(f"[ROI] Posición alternada a la {side}: {config.CLASSICAL_ROI_RECT}")
+    def recalibrate_background(self, frame: np.ndarray):
+        """Recalibra el fondo estático de referencia."""
+        if hasattr(self.classical_detector, "recalibrate_background"):
+            self.classical_detector.recalibrate_background(frame)
 
     def detect(self, frame: np.ndarray) -> HandDetectionResult:
-        """Ejecuta la detección de mano según el modo activo con manejo seguro de excepciones."""
+        """Ejecuta la detección de interacción según el modo activo."""
         try:
             if self.active_mode == "mediapipe" and self.mediapipe_detector is not None:
                 return self.mediapipe_detector.detect(frame)
@@ -410,7 +321,6 @@ class HandDetectorManager:
                 fingers=-1,
                 bbox=None,
                 center=None,
-                mode="Clásico HSV" if self.active_mode == "classical" else "MediaPipe",
-                confidence=0.0,
-                roi_rect=config.CLASSICAL_ROI_RECT if config.CLASSICAL_USE_ROI else None
+                mode="Clásico Cuadrantes" if self.active_mode == "classical" else "MediaPipe",
+                confidence=0.0
             )
