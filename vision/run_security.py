@@ -124,6 +124,9 @@ def main():
             if config.MIRROR_VIEW:
                 frame = cv2.flip(frame, 1)
 
+            # Fotograma limpio de cámara aislado de cualquier renderizado HUD
+            clean_frame = frame.copy()
+
             # Cálculo de la tasa de refresco (FPS)
             current_time = time.time()
             dt = current_time - prev_time
@@ -132,14 +135,14 @@ def main():
                 current_fps = 1.0 / dt
                 fps = 0.9 * fps + 0.1 * current_fps
 
-            # 1. Detección de mano y conteo de dedos (MediaPipe o Clásico)
-            detection = detector.detect(frame)
+            # 1. Detección de mano y centroide (utiliza exclusivamente el fotograma limpio)
+            detection = detector.detect(clean_frame)
 
             # 2. Actualización de la FSM decodificadora
             state = decoder.update(detection.fingers)
 
-            # 3. Renderizado del HUD en tiempo real
-            output_frame = hud.draw(frame, detection, decoder, fps)
+            # 3. Renderizado del HUD en tiempo real sobre un nuevo canvas
+            output_frame = hud.draw(clean_frame, detection, decoder, fps)
 
             # Notificación tras desbloqueo exitoso
             if state == SecurityState.ACCESS_GRANTED:
@@ -172,13 +175,13 @@ def main():
                 decoder.reset_buffer(reason="Tecla R presionada por el usuario")
 
             elif key in (ord('b'), ord('B'), 32):   # B o ESPACIO: Recalibrar fondo
-                detector.recalibrate_background(frame)
+                detector.recalibrate_background(clean_frame)
 
             elif key in (ord('m'), ord('M')):   # M: Alternar detector clásico / MediaPipe
                 detector.toggle_mode()
 
             elif key in (ord('t'), ord('T')):   # T: Alternar lado del ROI (Izquierda / Derecha)
-                detector.toggle_roi_position()
+                detector.toggle_roi_position() # type: ignore
 
             elif key in (ord('c'), ord('C')):   # C: Cambiar índice de cámara
                 current_cam_index = 1 if current_cam_index == 0 else 0

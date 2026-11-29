@@ -49,7 +49,7 @@ class LatestFrameReader:
         while True:
             with self._lock:
                 if self._frame is not None and self._frame_id != last_id:
-                    return self._frame, self._frame_time, self._frame_id
+                    return self._frame.copy(), self._frame_time, self._frame_id
             if time.monotonic() >= deadline:
                 return None, 0.0, last_id
             time.sleep(0.002)

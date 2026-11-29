@@ -40,35 +40,36 @@ class SecurityHudRenderer:
         decoder: SecuritySequenceDecoder,
         fps: float
     ) -> np.ndarray:
-        """Renderiza todas las capas del HUD sobre el fotograma."""
-        h, w = frame.shape[:2]
+        """Renderiza todas las capas del HUD sobre una copia del fotograma sin mutar el original."""
+        canvas = frame.copy()
+        h, w = canvas.shape[:2]
         is_classical = "clas" in detection.mode.lower() or "cuad" in detection.mode.lower()
 
         # 1. Si es modo clásico, dibujar los 4 cuadrantes tácticos holográficos
         if is_classical:
-            self._draw_quadrants(frame, detection, decoder)
+            self._draw_quadrants(canvas, detection, decoder)
 
         # 2. Retícula táctica sobre el centroide de la mano detectado con cv2.moments
         if detection.center is not None:
-            self._draw_target_reticle(frame, detection.center)
+            self._draw_target_reticle(canvas, detection.center)
 
         # 3. Barra superior con metadatos, modo activo y FPS incrustados
-        self._draw_top_bar(frame, detection.mode, fps, w)
+        self._draw_top_bar(canvas, detection.mode, fps, w)
 
         # 4. Panel central superior con las 4 casillas del PIN
-        self._draw_pin_slots(frame, decoder, w)
+        self._draw_pin_slots(canvas, decoder, w)
 
         # 5. Notificación de estado (Bloqueado, Confirmando, Acceso Concedido o Error)
-        self._draw_status_banner(frame, decoder, detection, w)
+        self._draw_status_banner(canvas, decoder, detection, w)
 
         # 6. Miniatura Picture-in-Picture (PiP) de la máscara de movimiento/fondo
         if config.SHOW_MASK_PIP and is_classical and detection.skin_mask is not None:
-            self._draw_mask_pip(frame, detection.skin_mask, h, w)
+            self._draw_mask_pip(canvas, detection.skin_mask, h, w)
 
         # 7. Barra inferior con controles y atajos de teclado
-        self._draw_footer_shortcuts(frame, h, w)
+        self._draw_footer_shortcuts(canvas, h, w)
 
-        return frame
+        return canvas
 
     def _draw_quadrants(
         self,
