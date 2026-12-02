@@ -8,7 +8,8 @@ from wildwing_vision.control.gestures import ArmFeatureExtractor, GestureClassif
 FPS = 30.0
 
 
-def pose(left, right, shoulder_px=120.0, center=(640.0, 300.0), visible=True, hand_ratio=None):
+def pose(left, right, shoulder_px=120.0, center=(640.0, 300.0), visible=True, hand_ratio=None,
+         wrist_vis=(1.0, 1.0), elbows=None, elbow_vis=(1.0, 1.0)):
     """Pose en píxeles a partir de las muñecas en anchuras de hombros (x a la derecha, y hacia arriba).
     left/right = muñeca a la izquierda/derecha de la pantalla.
     hand_ratio: si se da, añade pulgar/índice/meñique con |pulgar-meñique| = ratio * |muñeca-índice|."""
@@ -21,6 +22,9 @@ def pose(left, right, shoulder_px=120.0, center=(640.0, 300.0), visible=True, ha
         "left_shoulder": px((-0.5, 0.0)), "right_shoulder": px((0.5, 0.0)),
         "left_wrist": px(left), "right_wrist": px(right),
     }
+    if elbows is not None:
+        points["left_elbow"] = px(elbows[0])
+        points["right_elbow"] = px(elbows[1])
     if hand_ratio is not None:
         hand_len = 0.35  # sw
         for side, wrist, direction in (("left", left, -1.0), ("right", right, 1.0)):
@@ -31,6 +35,10 @@ def pose(left, right, shoulder_px=120.0, center=(640.0, 300.0), visible=True, ha
             points[f"{side}_thumb"] = px((mid[0], mid[1] + half))
             points[f"{side}_pinky"] = px((mid[0], mid[1] - half))
     vis = {name: (1.0 if visible else 0.1) for name in points}
+    if visible:
+        vis["left_wrist"], vis["right_wrist"] = wrist_vis
+        if elbows is not None:
+            vis["left_elbow"], vis["right_elbow"] = elbow_vis
     return points, vis
 
 
@@ -186,6 +194,46 @@ class PoseGestureTests(unittest.TestCase):
             fb = rig_b.extractor.update(points, vis, rig_b.t)
             rig_b.t += 1.0 / FPS
         self.assertAlmostEqual(fa.height_diff, fb.height_diff, places=6)
+
+    def test_dive_persists_when_both_wrists_leave_bottom_with_tucked_elbows(self):
+        rig = Rig()
+        rig.hold((-0.5, -0.9), (0.5, -0.9), 0.5, elbows=((-0.6, -0.6), (0.6, -0.6)))
+        _, out = rig.hold((-0.5, -1.2), (0.5, -1.2), 3.0, wrist_vis=(0.1, 0.1), elbows=((-0.6, -0.6), (0.6, -0.6)))
+        self.assertTrue(out.tracking)
+        self.assertEqual(out.gesture, "DIVE")
+        self.assertGreater(out.dive, 0.9)
+
+    def test_dive_persists_when_one_wrist_leaves_bottom(self):
+        rig = Rig()
+        rig.hold((-0.45, -0.8), (0.45, -0.8), 0.5)
+        _, out = rig.hold((-0.45, -0.85), (0.45, -1.2), 1.0, wrist_vis=(1.0, 0.1))
+        self.assertTrue(out.tracking)
+        self.assertEqual(out.gesture, "DIVE")
+        self.assertGreater(out.dive, 0.9)
+
+    def test_dive_hold_releases_when_elbows_spread_or_lift(self):
+        rig = Rig()
+        rig.hold((-0.45, -0.8), (0.45, -0.8), 0.5, elbows=((-0.6, -0.6), (0.6, -0.6)))
+        _, out = rig.hold((-0.45, -1.2), (0.45, -1.2), 0.5, wrist_vis=(0.1, 0.1), elbows=((-0.6, -0.6), (0.6, -0.6)))
+        self.assertEqual(out.gesture, "DIVE")
+        _, out = rig.step((-0.45, -1.2), (0.45, -1.2), wrist_vis=(0.1, 0.1), elbows=((-1.3, 0.0), (1.3, 0.0)))
+        self.assertFalse(out.tracking)
+        self.assertEqual(out.dive, 0.0)
+
+    def test_glide_wrist_dropout_does_not_trigger_dive(self):
+        rig = Rig()
+        rig.hold(*T_POSE, 0.5)
+        _, out = rig.step(*T_POSE, wrist_vis=(0.1, 0.1))
+        self.assertFalse(out.tracking)
+        self.assertEqual(out.dive, 0.0)
+
+    def test_dive_hysteresis_resists_small_edge_jitter(self):
+        rig = Rig()
+        _, out = rig.hold((-0.5, -0.9), (0.5, -0.9), 0.5)
+        self.assertEqual(out.gesture, "DIVE")
+        _, out = rig.hold((-0.84, -0.25), (0.84, -0.25), 0.4)
+        self.assertEqual(out.gesture, "DIVE")
+        self.assertGreater(out.dive, 0.9)
 
 
 if __name__ == "__main__":

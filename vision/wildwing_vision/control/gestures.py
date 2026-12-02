@@ -89,6 +89,19 @@ class GestureConfig:
     dive_max_x: float = 1.0           # cada muñeca a menos de esto del centro
     dive_max_height: float = -0.3     # y por debajo de los hombros
     dive_max_span: float = 1.6
+    # Histéresis y retención si las muñecas salen por abajo de la cámara durante el picado
+    dive_stay_max_x: float = 1.15
+    dive_stay_max_height: float = -0.20
+    dive_stay_max_span: float = 1.75
+    dive_dropout_max_height: float = -0.10
+    dive_dropout_max_span: float = 1.70
+    dive_elbow_max_height: float = -0.05
+    dive_elbow_max_x: float = 1.10
+    dive_elbow_max_span: float = 2.00
+    dive_elbow_strict_height: float = -0.25
+    dive_elbow_strict_span: float = 1.65
+    dive_blind_hold_s: float = 2.0
+    dive_elbow_hold_s: float = 15.0
 
     # Freno
     brake_min_height: float = 0.25
@@ -140,6 +153,47 @@ class ArmFeatureExtractor:
         self._height: Optional[float] = None
         self._speed = 0.0
         self._hand_ratio: Optional[float] = None
+        self._dive_hold_since: Optional[float] = None
+
+    @staticmethod
+    def _norm(pt: Point, cx: float, cy: float, scale: float) -> Point:
+        return ((pt[0] - cx) / scale, (cy - pt[1]) / scale)
+
+    def _is_visible(self, points: Mapping[str, Point], visibility: Mapping[str, float], name: str) -> bool:
+        return name in points and visibility.get(name, 0.0) >= self.cfg.min_visibility
+
+    def _check_dive_elbows(self, points: Mapping[str, Point], visibility: Mapping[str, float],
+                           cx: float, cy: float, scale: float) -> Tuple[bool, bool, bool]:
+        """Devuelve (ok_to_hold, both_confirm_tucked, strict_tucked) según los codos visibles."""
+        cfg = self.cfg
+        le_ok = self._is_visible(points, visibility, "left_elbow")
+        re_ok = self._is_visible(points, visibility, "right_elbow")
+        if not le_ok and not re_ok:
+            return True, False, False
+
+        if le_ok and re_ok:
+            el_l, el_r = sorted(
+                (self._norm(points["left_elbow"], cx, cy, scale),
+                 self._norm(points["right_elbow"], cx, cy, scale)),
+                key=lambda p: p[0],
+            )
+            elbow_span = el_r[0] - el_l[0]
+            ok_to_hold = (
+                el_l[1] <= cfg.dive_elbow_max_height and el_r[1] <= cfg.dive_elbow_max_height
+                and abs(el_l[0]) <= cfg.dive_elbow_max_x and abs(el_r[0]) <= cfg.dive_elbow_max_x
+                and elbow_span <= cfg.dive_elbow_max_span
+            )
+            strict_tucked = (
+                ok_to_hold
+                and el_l[1] <= cfg.dive_elbow_strict_height and el_r[1] <= cfg.dive_elbow_strict_height
+                and elbow_span <= cfg.dive_elbow_strict_span
+            )
+            return ok_to_hold, ok_to_hold, strict_tucked
+
+        e_pt = points["left_elbow"] if le_ok else points["right_elbow"]
+        ex, ey = self._norm(e_pt, cx, cy, scale)
+        ok_to_hold = ey <= cfg.dive_elbow_max_height and abs(ex) <= cfg.dive_elbow_max_x
+        return ok_to_hold, False, False
 
     def _hand_ratio_raw(self, points: Mapping[str, Point], visibility: Mapping[str, float]) -> Optional[float]:
         """Media de las dos manos de |pulgar - meñique| / |muñeca - índice| (solo manos visibles)."""
@@ -156,8 +210,8 @@ class ArmFeatureExtractor:
 
     def update(self, points: Mapping[str, Point], visibility: Mapping[str, float], t: float) -> ArmFeatures:
         cfg = self.cfg
-        needed = ("left_shoulder", "right_shoulder", "left_wrist", "right_wrist")
-        if any(name not in points or visibility.get(name, 0.0) < cfg.min_visibility for name in needed):
+        if not (self._is_visible(points, visibility, "left_shoulder")
+                and self._is_visible(points, visibility, "right_shoulder")):
             self.reset()
             return ArmFeatures(tracking=False)
 
@@ -169,17 +223,83 @@ class ArmFeatureExtractor:
 
         dt = 0.0 if self._t is None else max(0.0, t - self._t)
         first = self._t is None
-        self._t = t
-
         a_pos = 1.0 if first else _smoothing(dt, cfg.landmark_tau)
-        self._shoulder_px = shoulder_px if first else self._shoulder_px + a_pos * (shoulder_px - self._shoulder_px)
-        scale = self._shoulder_px
+        scale_est = shoulder_px if first else self._shoulder_px + a_pos * (shoulder_px - self._shoulder_px)
         cx, cy = (ls[0] + rs[0]) / 2.0, (ls[1] + rs[1]) / 2.0
 
-        # Muñecas ordenadas por su posición en pantalla (no por la etiqueta de MediaPipe).
-        wrists = sorted((points["left_wrist"], points["right_wrist"]), key=lambda p: p[0])
-        raw_left = ((wrists[0][0] - cx) / scale, (cy - wrists[0][1]) / scale)
-        raw_right = ((wrists[1][0] - cx) / scale, (cy - wrists[1][1]) / scale)
+        lw_ok = self._is_visible(points, visibility, "left_wrist")
+        rw_ok = self._is_visible(points, visibility, "right_wrist")
+        holding_dive = False
+
+        if lw_ok and rw_ok:
+            self._dive_hold_since = None
+            # Muñecas ordenadas por su posición en pantalla (no por la etiqueta de MediaPipe).
+            wrists = sorted((points["left_wrist"], points["right_wrist"]), key=lambda p: p[0])
+            raw_left = self._norm(wrists[0], cx, cy, scale_est)
+            raw_right = self._norm(wrists[1], cx, cy, scale_est)
+        elif lw_ok or rw_ok:
+            # Una muñeca salió del encuadre (habitual abajo al hacer picado): si la visible está en picado
+            # y el lado contrario no estaba levantado/abierto, mantenemos simetría de picado.
+            v_pt = points["left_wrist"] if lw_ok else points["right_wrist"]
+            vx, vy = self._norm(v_pt, cx, cy, scale_est)
+            ok_to_hold, _, strict_tucked = self._check_dive_elbows(points, visibility, cx, cy, scale_est)
+            if not ok_to_hold or vy > cfg.dive_max_height or abs(vx) > cfg.dive_max_x:
+                self.reset()
+                return ArmFeatures(tracking=False)
+            if first:
+                if not strict_tucked:
+                    self.reset()
+                    return ArmFeatures(tracking=False)
+            else:
+                prev_missing_y = self._right[1] if vx < 0.0 else self._left[1]
+                if self._dive_hold_since is None and prev_missing_y > cfg.dive_dropout_max_height:
+                    self.reset()
+                    return ArmFeatures(tracking=False)
+
+            if self._dive_hold_since is None:
+                self._dive_hold_since = t
+            if vx < 0.0:
+                raw_left = (vx, vy)
+                raw_right = (max(0.25, min(cfg.dive_max_x, -vx)), vy)
+            else:
+                raw_right = (vx, vy)
+                raw_left = (min(-0.25, max(-cfg.dive_max_x, -vx)), vy)
+            holding_dive = True
+        else:
+            # Ambas muñecas fuera de cámara: retener picado si veníamos bajando/pegados y los codos siguen abajo.
+            if first or self._left is None or self._right is None:
+                self.reset()
+                return ArmFeatures(tracking=False)
+
+            ok_to_hold, confirm_tucked, strict_tucked = self._check_dive_elbows(points, visibility, cx, cy, scale_est)
+            if self._dive_hold_since is not None:
+                max_hold = cfg.dive_elbow_hold_s if confirm_tucked else cfg.dive_blind_hold_s
+                can_hold = ok_to_hold and (t - self._dive_hold_since) <= max_hold
+            else:
+                prev_span = self._right[0] - self._left[0]
+                wrists_were_tucked = (
+                    self._left[1] <= cfg.dive_dropout_max_height
+                    and self._right[1] <= cfg.dive_dropout_max_height
+                    and abs(self._left[0]) <= cfg.dive_max_x + 0.15
+                    and abs(self._right[0]) <= cfg.dive_max_x + 0.15
+                    and prev_span <= cfg.dive_dropout_max_span
+                )
+                can_hold = ok_to_hold and (wrists_were_tucked or (strict_tucked and self._height <= 0.15))
+                if can_hold:
+                    self._dive_hold_since = t
+
+            if not can_hold:
+                self.reset()
+                return ArmFeatures(tracking=False)
+
+            raw_left = (min(-0.2, max(-0.6, self._left[0])), min(self._left[1], -0.65))
+            raw_right = (max(0.2, min(0.6, self._right[0])), min(self._right[1], -0.65))
+            holding_dive = True
+
+        self._t = t
+        self._shoulder_px = scale_est
+        scale = self._shoulder_px
+
         if first:
             self._left, self._right = raw_left, raw_right
         else:
@@ -189,12 +309,14 @@ class ArmFeatureExtractor:
                            self._right[1] + a_pos * (raw_right[1] - self._right[1]))
 
         height = (self._left[1] + self._right[1]) / 2.0
-        if self._height is not None and dt > 0.0:
+        if holding_dive:
+            self._speed = 0.0
+        elif self._height is not None and dt > 0.0:
             raw_speed = (height - self._height) / dt
             self._speed += _smoothing(dt, cfg.velocity_tau) * (raw_speed - self._speed)
         self._height = height
 
-        raw_ratio = self._hand_ratio_raw(points, visibility)
+        raw_ratio = None if holding_dive else self._hand_ratio_raw(points, visibility)
         if raw_ratio is None:
             self._hand_ratio = None
         elif self._hand_ratio is None:
@@ -287,6 +409,7 @@ class GestureClassifier:
         self._axes = {"forward": 0.0, "turn": 0.0, "dive": 0.0, "brake": 0.0}
         self._last_flap_t = -1e9
         self._last_flap_strength = 1.0
+        self._last_mode = "FLIGHT"
 
     def aim(self, f: ArmFeatures) -> Optional[float]:
         """Dirección del aletazo a partir de la postura de las manos: 1 vertical, 0.5 diagonal, 0 recto."""
@@ -294,7 +417,7 @@ class GestureClassifier:
             return None
         return 1.0 - _ramp(f.hand_ratio, self.cfg.aim_vertical_ratio, self.cfg.aim_straight_ratio)
 
-    def targets(self, f: ArmFeatures) -> Tuple[str, dict]:
+    def targets(self, f: ArmFeatures, in_dive: bool = False) -> Tuple[str, dict]:
         """Valores objetivo (sin suavizar) y modo dominante para unas medidas dadas."""
         cfg = self.cfg
         targets = {"forward": 0.0, "turn": 0.0, "dive": 0.0, "brake": 0.0}
@@ -305,8 +428,10 @@ class GestureClassifier:
             targets["brake"] = 1.0
             return "BRAKE", targets
 
-        if ly <= cfg.dive_max_height and ry <= cfg.dive_max_height \
-                and abs(lx) <= cfg.dive_max_x and abs(rx) <= cfg.dive_max_x and f.span <= cfg.dive_max_span:
+        dive_h = cfg.dive_stay_max_height if in_dive else cfg.dive_max_height
+        dive_x = cfg.dive_stay_max_x if in_dive else cfg.dive_max_x
+        dive_span = cfg.dive_stay_max_span if in_dive else cfg.dive_max_span
+        if ly <= dive_h and ry <= dive_h and abs(lx) <= dive_x and abs(rx) <= dive_x and f.span <= dive_span:
             targets["dive"] = 1.0
             return "DIVE", targets
 
@@ -329,7 +454,8 @@ class GestureClassifier:
         dt = 0.0 if self._t is None else max(0.0, t - self._t)
         self._t = t
 
-        mode, targets = self.targets(f)
+        mode, targets = self.targets(f, in_dive=(self._last_mode == "DIVE"))
+        self._last_mode = mode
         strength = None
         if mode == "FLIGHT":
             strength = self.flaps.update(f.height, f.vertical_speed, f.span, t)

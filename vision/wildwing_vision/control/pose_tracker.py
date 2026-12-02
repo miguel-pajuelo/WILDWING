@@ -108,7 +108,14 @@ class PoseTracker:
         for name, index in LANDMARKS.items():
             lm = landmarks[index]
             points[name] = (lm.x * width, lm.y * height)
-            visibility[name] = float(lm.visibility)
+            vis = float(lm.visibility)
+            # Si una muñeca o mano sale del encuadre (sobre todo por abajo al hacer picado),
+            # MediaPipe extrapola su X/Y con mucho ruido aunque deje visibility > 0.5.
+            if name in ("left_wrist", "right_wrist", "left_pinky", "right_pinky",
+                        "left_index", "right_index", "left_thumb", "right_thumb"):
+                if lm.y > 1.02 or lm.y < -0.05 or lm.x < -0.15 or lm.x > 1.15:
+                    vis = min(vis, 0.35)
+            visibility[name] = vis
 
         return PoseFrame(
             detected=True,
