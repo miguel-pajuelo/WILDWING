@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// Pantalla de inicio. El juego queda en pausa (Time.timeScale = 0, el pájaro quieto) en dos fases:
 ///
 ///   1. SEGURIDAD (si VisionLaunchConfig.skipSecurity está desactivado): panel a pantalla completa con la cámara
-///      y la clave de 4 cuadrantes (visión clásica, run_control.py). No hay forma de saltarla: ni Enter, ni si la
+///      y el teclado virtual con un puntero de color (visión clásica, run_control.py). No hay forma de saltarla: ni Enter, ni si la
 ///      cámara falla. Solo se pasa cuando Python manda sec = GRANTED. Si la clave es incorrecta, Python la borra y
 ///      se vuelve al estado inicial (0 dígitos). Si durante la partida Python vuelve a pedir la clave (tecla L),
 ///      el juego se pausa otra vez.
@@ -104,6 +104,7 @@ public class VisionStartGate : MonoBehaviour
 
         if (!securityPassed)
         {
+            ForwardSecurityKeys();
             // Única salida de la fase de seguridad: clave correcta.
             if (!security.IsGranted) return;
             securityPassed = true;
@@ -179,8 +180,24 @@ public class VisionStartGate : MonoBehaviour
 
     // ------------------------------------------------------------------ Dibujo
 
+    /// <summary>
+    /// Python no tiene ventana propia cuando lo lanza Unity: las teclas del panel se le reenvían.
+    /// R = borrar la clave, B = volver a calibrar el color del puntero.
+    /// </summary>
+    private static void ForwardSecurityKeys()
+    {
+        Keyboard kb = Keyboard.current;
+        VisionProcessLauncher launcher = VisionProcessLauncher.Instance;
+        if (kb == null || launcher == null) return;
+        if (kb.rKey.wasPressedThisFrame && launcher.SendCommand("R"))
+            Debug.Log("[Seguridad] Clave borrada (tecla R).");
+        if (kb.bKey.wasPressedThisFrame && launcher.SendCommand("B"))
+            Debug.Log("[Seguridad] Recalibrando el color (tecla B).");
+    }
+
     private void OnGUI()
     {
+        GUI.depth = -100;   // por encima de los demás HUD (aros, depuración...)
         if (!waiting || Event.current.type != EventType.Repaint) return;
 
         if (!securityPassed)
@@ -238,11 +255,12 @@ public class VisionStartGate : MonoBehaviour
         GUI.Label(new Rect(x, y, width, width * 0.08f), "CONTROL DE SEGURIDAD", titleStyle);
         y += width * 0.08f;
         GUI.Label(new Rect(x, y, width, width * 0.07f),
-                  "Lleva la mano a los cuadrantes en el orden de la clave y mantenla quieta en cada uno. " +
+                  "Coge un objeto de color (tapón de boli, pósit...) y ponlo en el recuadro para que la cámara aprenda su color. " +
+                  "Después deja el puntero sobre cada número hasta que se llene el círculo. " +
                   "Si te equivocas, la clave se borra y vuelves a empezar.", textStyle);
         y += width * 0.08f;
 
-        // Cámara con los cuadrantes dibujados por Python
+        // Cámara con el teclado y el puntero dibujados por Python
         float aspect = hud != null && hud.VideoAspect > 0.1f ? hud.VideoAspect : 16f / 9f;
         float videoHeight = Mathf.Min(width / aspect, area.height * 0.5f);
         float videoWidth = videoHeight * aspect;
@@ -285,12 +303,17 @@ public class VisionStartGate : MonoBehaviour
         string footer = "No se puede jugar sin superar el control de seguridad.";
         if (failedAttempts > 0) footer = $"Intentos fallidos: {failedAttempts}.  " + footer;
         GUI.Label(new Rect(x, y, width, width * 0.05f), footer, textStyle);
+        y += width * 0.05f;
+
+        GUI.Label(new Rect(x, y, width, width * 0.05f),
+                  "[R] borrar la clave     [B] volver a calibrar el color", textStyle);
     }
 
     private static Color StatusColor(UdpBirdInputSource.SecurityInfo security)
     {
         switch (security.State)
         {
+            case "CALIB": return Amber;
             case "HOLDING": return Amber;
             case "DENIED": return Red;
             case "GRANTED": return Green;
@@ -304,7 +327,8 @@ public class VisionStartGate : MonoBehaviour
         switch (security.State)
         {
             case "LOCKED": return $"Introduce el dígito {Mathf.Min(security.Entered + 1, security.Length)} de {security.Length}";
-            case "HOLDING": return $"Mantén la mano quieta... {Mathf.RoundToInt(security.Hold * 100f)} %";
+            case "CALIB": return $"Calibrando el color del puntero... {Mathf.RoundToInt(security.Hold * 100f)} %";
+            case "HOLDING": return $"Mantén el puntero quieto sobre la tecla... {Mathf.RoundToInt(security.Hold * 100f)} %";
             case "DENIED": return "CLAVE INCORRECTA · vuelves al inicio";
             case "GRANTED": return "ACCESO CONCEDIDO";
         }

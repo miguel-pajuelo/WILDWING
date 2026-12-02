@@ -1,158 +1,154 @@
-"""
-WILDWING - Máquina de Estados Finitos (FSM) y Decodificador de Secuencia
-Gestiona el buffer de memoria de hasta 4 patrones consecutivos, la lógica de
-estabilidad temporal (antirrebote), el timeout de inactividad y el desbloqueo.
-"""
+"""Máquina de estados del sistema de seguridad: clave de N dígitos con teclado virtual y 'dwell'."""
 
 import time
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
+
 from .. import config
 
 
 class SecurityState(Enum):
+    # El .name lo usa udp_sender.py (LOCKED/HOLDING/GRANTED/DENIED)
     LOCKED = "BLOQUEADO"
-    DIGIT_HOLDING = "MANTENIENDO DÍGITO"
+    DIGIT_HOLDING = "MANTENIENDO TECLA"
     ACCESS_GRANTED = "ACCESO PERMITIDO"
     ACCESS_DENIED = "CLAVE INCORRECTA"
 
 
 class SecuritySequenceDecoder:
-    """
-    Decodificador secuencial con memoria temporal y comprobación de clave.
-    """
+    """Decodifica pulsaciones por permanencia ('dwell') del puntero sobre las teclas."""
 
     def __init__(self, secret_pin: Optional[List[int]] = None):
-        self.secret_pin = secret_pin if secret_pin is not None else list(config.SECRET_PIN)
-        self.pin_length = len(self.secret_pin)
-
-        # Buffer de dígitos introducidos hasta el momento
+        self.secret_pin: List[int] = list(secret_pin if secret_pin is not None else config.SECRET_PIN)
+        self.pin_length: int = len(self.secret_pin)
         self.entered_pin: List[int] = []
-
-        # Estado actual del autómata
         self.state = SecurityState.LOCKED
+        self.candidate_key: Optional[str] = None
+        self.last_pressed: Optional[str] = None
+        self.last_pressed_time: float = 0.0
 
-        # Variables para el filtro de estabilidad temporal (antirrebote)
-        self.candidate_digit: Optional[int] = None
-        self.stable_counter: int = 0
-
-        # Temporizador de inactividad (timeout de 5 segundos)
-        self.last_activity_time: float = time.time()
-
-        # Cooldown tras registrar un dígito para obligar a soltar o cambiar el gesto
-        self.cooldown_counter: int = 0
-        self.last_confirmed_digit: Optional[int] = None
-
-        # Temporizador de visualización de error/éxito
-        self.state_message_timer: float = 0.0
+        self._tracks: Dict[str, Tuple[float, float]] = {}  # tecla -> (inicio, última vez vista)
+        self._candidate_start: float = 0.0
+        self._blocked_key: Optional[str] = None  # tecla pulsada que hay que soltar
+        self._release_start: Optional[float] = None
+        self._last_activity: float = 0.0
+        self._denied_time: float = 0.0
 
     @property
     def is_unlocked(self) -> bool:
-        """Devuelve True si el sistema ha superado la autenticación con éxito."""
         return self.state == SecurityState.ACCESS_GRANTED
 
     @property
     def hold_progress(self) -> float:
-        """Devuelve el progreso de estabilización del candidato actual en [0.0, 1.0]."""
-        if self.candidate_digit is None or self.candidate_digit < 0:
+        """Progreso (0..1) de la pulsación de la tecla candidata."""
+        if self.candidate_key is None or self._now_ref is None:
             return 0.0
-        return min(1.0, float(self.stable_counter) / float(config.STABLE_FRAMES_REQUIRED))
+        return max(0.0, min(1.0, (self._now_ref - self._candidate_start) / config.DIGIT_HOLD_SECONDS))
 
-    def reset_buffer(self, reason: str = "Manual"):
-        """Limpia el buffer de dígitos introducidos y reinicia el autómata."""
-        self.entered_pin.clear()
-        self.candidate_digit = None
-        self.stable_counter = 0
-        self.cooldown_counter = 0
-        self.last_confirmed_digit = None
-        self.last_activity_time = time.time()
-        if self.state != SecurityState.ACCESS_GRANTED:
-            self.state = SecurityState.LOCKED
-        print(f"[Seguridad] Buffer reseteado ({reason}). Clave actual: {self.get_display_pin()}")
+    _now_ref: Optional[float] = None
 
-    def update(self, detected_fingers: int) -> SecurityState:
-        """
-        Procesa el número de dedos detectado en el fotograma actual y actualiza
-        el estado del decodificador.
-        """
-        now = time.time()
+    def get_display_pin(self) -> str:
+        """Clave enmascarada para pantalla, p. ej. '* * _ _' (nunca los dígitos)."""
+        n = len(self.entered_pin)
+        return " ".join(["*"] * n + ["_"] * (self.pin_length - n))
 
-        # Si ya está desbloqueado, se mantiene el acceso
+    def reset_buffer(self, reason: str = "Manual", now: Optional[float] = None):
+        """Vacía la clave y vuelve al estado inicial (conserva la tecla pendiente de soltar)."""
+        now = time.monotonic() if now is None else now
+        self.entered_pin = []
+        self._tracks.clear()
+        self.candidate_key = None
+        self.state = SecurityState.LOCKED
+        self._last_activity = now
+        self._now_ref = now
+        print(f"[Seguridad] Reinicio ({reason}).")
+
+    def update(self, key: Optional[str], now: Optional[float] = None) -> SecurityState:
+        """Procesa la tecla bajo el puntero (o None) en el instante `now`."""
+        now = time.monotonic() if now is None else now
+        self._now_ref = now
+
         if self.state == SecurityState.ACCESS_GRANTED:
             return self.state
 
-        # Gestión del mensaje temporal de clave incorrecta
+        self._track_release(key, now)
+
         if self.state == SecurityState.ACCESS_DENIED:
-            if now - self.state_message_timer > 1.8:
-                self.reset_buffer(reason="Reintento tras error")
+            if now - self._denied_time >= config.DENIED_DISPLAY_SECONDS:
+                self.reset_buffer("tras clave incorrecta", now)
             return self.state
 
-        # Comprobación de timeout por inactividad (> 5 segundos tras introducir algún dígito)
-        if len(self.entered_pin) > 0 and (now - self.last_activity_time > config.TIMEOUT_SECONDS):
-            print(f"[Seguridad] Timeout de {config.TIMEOUT_SECONDS}s superado.")
-            self.reset_buffer(reason="Timeout de inactividad")
+        # La tecla recién pulsada no cuenta hasta que se suelte
+        effective = None if (key is not None and key == self._blocked_key) else key
+        self._update_candidate(effective, now)
+
+        if self.entered_pin:
+            if key is not None:
+                self._last_activity = now
+            elif now - self._last_activity >= config.TIMEOUT_SECONDS:
+                self.entered_pin = []
+                print("[Seguridad] Clave borrada por inactividad.")
+
+        if self.state == SecurityState.ACCESS_DENIED or self.state == SecurityState.ACCESS_GRANTED:
             return self.state
-
-        # Decremento del cooldown entre dígitos
-        if self.cooldown_counter > 0:
-            self.cooldown_counter -= 1
-            # Si el usuario sigue mostrando exactamente el mismo dígito confirmado, mantenemos el cooldown
-            if detected_fingers == self.last_confirmed_digit:
-                return self.state
-
-        # Si no hay mano válida en pantalla
-        if detected_fingers < 0 or detected_fingers > 5:
-            self.candidate_digit = None
-            self.stable_counter = 0
-            if self.state == SecurityState.DIGIT_HOLDING:
-                self.state = SecurityState.LOCKED
-            return self.state
-
-        # Filtro de estabilidad temporal:
-        # El mismo número de dedos debe mantenerse N fotogramas seguidos
-        if detected_fingers == self.candidate_digit:
-            self.stable_counter += 1
-            self.state = SecurityState.DIGIT_HOLDING
-
-            # Si se alcanza el umbral de persistencia (~0.5 s), se confirma el dígito
-            if self.stable_counter >= config.STABLE_FRAMES_REQUIRED:
-                self._confirm_digit(detected_fingers)
-        else:
-            # Nuevo candidato detectado, se resetea el contador
-            self.candidate_digit = detected_fingers
-            self.stable_counter = 1
-
+        self.state = SecurityState.DIGIT_HOLDING if self.candidate_key else SecurityState.LOCKED
         return self.state
 
-    def _confirm_digit(self, digit: int):
-        """Registra un dígito confirmado en el buffer y evalúa la clave completa."""
-        self.entered_pin.append(digit)
-        self.last_confirmed_digit = digit
-        self.cooldown_counter = config.RELEASE_COOLDOWN_FRAMES
-        self.candidate_digit = None
-        self.stable_counter = 0
-        self.last_activity_time = time.time()
+    # ------------------------------------------------------------------ internos
 
-        print(f"[Seguridad] Dígito {digit} confirmado. Buffer: {self.get_display_pin()}")
+    def _track_release(self, key: Optional[str], now: float):
+        """Libera la tecla bloqueada tras RELEASE_SECONDS seguidos fuera de ella."""
+        if self._blocked_key is None:
+            return
+        if key == self._blocked_key:
+            self._release_start = None
+        elif self._release_start is None:
+            self._release_start = now
+        elif now - self._release_start >= config.RELEASE_SECONDS:
+            self._blocked_key = None
+            self._release_start = None
 
-        # Si se han completado los 4 dígitos
-        if len(self.entered_pin) == self.pin_length:
-            if self.entered_pin == self.secret_pin:
-                self.state = SecurityState.ACCESS_GRANTED
-                print("[Seguridad] ¡AUTENTICACIÓN CORRECTA! Acceso permitido al Tracker de Vuelo.")
-            else:
-                self.state = SecurityState.ACCESS_DENIED
-                self.state_message_timer = time.time()
-                print(f"[Seguridad] ERROR: Clave {self.entered_pin} incorrecta.")
+    def _update_candidate(self, key: Optional[str], now: float):
+        # Olvida las cuentas que llevan más de HOLD_DROPOUT_SECONDS sin verse
+        self._tracks = {k: (s, seen) for k, (s, seen) in self._tracks.items()
+                        if now - seen <= config.HOLD_DROPOUT_SECONDS}
+        if key is None:
+            self.candidate_key = None
+            return
+        start = self._tracks[key][0] if key in self._tracks else now
+        self._tracks[key] = (start, now)
+        self.candidate_key = key
+        self._candidate_start = start
+        if now - start >= config.DIGIT_HOLD_SECONDS:
+            self._press(key, now)
+
+    def _press(self, key: str, now: float):
+        self._tracks.clear()
+        self.candidate_key = None
+        self._blocked_key = key
+        self._release_start = None
+        self._last_activity = now
+        self.last_pressed = key
+        self.last_pressed_time = now
+
+        if key == "C":
+            self.entered_pin = []
+            print("[Seguridad] Clave borrada (tecla C).")
+        elif key == "<":
+            if self.entered_pin:
+                self.entered_pin.pop()
+            print(f"[Seguridad] Último dígito borrado (tecla <): {self.get_display_pin()}")
         else:
-            self.state = SecurityState.LOCKED
+            self.entered_pin.append(int(key))
+            print(f"[Seguridad] Tecla pulsada: {self.get_display_pin()}")
+            if len(self.entered_pin) >= self.pin_length:
+                self._evaluate(now)
 
-    def get_display_pin(self) -> str:
-        """Devuelve una representación textual elegante del estado del PIN."""
-        slots = []
-        for i in range(self.pin_length):
-            if i < len(self.entered_pin):
-                slots.append(str(self.entered_pin[i]))
-            else:
-                slots.append("_")
-        return "  ".join(slots)
+    def _evaluate(self, now: float):
+        if self.entered_pin == self.secret_pin:
+            self.state = SecurityState.ACCESS_GRANTED
+            print("[Seguridad] Clave correcta: ACCESO PERMITIDO.")
+        else:
+            self.state = SecurityState.ACCESS_DENIED
+            self._denied_time = now
+            print("[Seguridad] Clave incorrecta: ACCESO DENEGADO.")

@@ -19,7 +19,7 @@ public class VisionLaunchConfig : ScriptableObject
     [Tooltip("Ruta de run_control.py. Relativa a la carpeta del proyecto (la que contiene Assets) o absoluta.")]
     public string scriptPath = "vision/run_control.py";
 
-    [Tooltip("Saltar la clave gestual de 4 cuadrantes (solo para pruebas). Desactivado: al darle a Play sale el " +
+    [Tooltip("Saltar la clave del teclado virtual (solo para pruebas). Desactivado: al darle a Play sale el " +
              "panel de seguridad y no se puede jugar hasta introducir la clave correcta.")]
     public bool skipSecurity = false;
 

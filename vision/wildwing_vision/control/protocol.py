@@ -45,7 +45,7 @@ NO_AIM = -1.0
 MIN_FLAP_POWER = 0.01
 
 # Estado del sistema de seguridad (clave de 4 patrones) que se manda a Unity mientras no se ha superado.
-SECURITY_STATES = ("LOCKED", "HOLDING", "DENIED", "GRANTED")
+SECURITY_STATES = ("CALIB", "LOCKED", "HOLDING", "DENIED", "GRANTED")
 MAX_PIN_LENGTH = 8
 
 _REQUIRED_FIELDS = ("v", "sid", "seq", "t", "tracking", "forward", "turn", "dive", "brake", "flaps")

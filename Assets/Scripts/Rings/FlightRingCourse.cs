@@ -459,6 +459,7 @@ namespace Wildwing.Rings
         private void OnGUI()
         {
             if (!showHUD || !Application.isPlaying) return;
+            if (VisionStartGate.IsSecurityScreenVisible) return;   // no pintar encima del panel de seguridad
 
             // Estilos del HUD
             GUIStyle boxStyle = new GUIStyle(GUI.skin.box)

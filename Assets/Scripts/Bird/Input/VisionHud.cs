@@ -187,7 +187,7 @@ public class VisionHud : MonoBehaviour
         {
             UdpBirdInputSource.SecurityInfo security = source.Security;
             if (security.IsPresent && !security.IsGranted)
-                return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con los cuadrantes", color = new Color(0.9f, 0.7f, 0.15f) };
+                return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con el teclado virtual", color = new Color(0.9f, 0.7f, 0.15f) };
 
             if (!source.IsTracking)
                 return new ActionInfo { title = "TECLADO ACTIVO", subtitle = "Ponte frente a la cámara para gestos o vuela con teclado", color = new Color(0.85f, 0.55f, 0.25f) };
@@ -217,7 +217,7 @@ public class VisionHud : MonoBehaviour
         }
 
         if (videoFresh)
-            return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con los cuadrantes", color = new Color(0.9f, 0.7f, 0.15f) };
+            return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con el teclado virtual", color = new Color(0.9f, 0.7f, 0.15f) };
 
         VisionProcessLauncher launcher = VisionProcessLauncher.Instance;
         if (launcher != null)

@@ -60,6 +60,10 @@ class VideoPreviewSender:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._sock.setblocking(False)
 
+    def due(self, t: float) -> bool:
+        """True si send(t) enviaría una imagen (para no dibujar paneles que luego se descartan)."""
+        return self._next_t is None or t + 1e-6 >= self._next_t
+
     def send(self, frame_bgr: np.ndarray, t: float) -> None:
         # Límite de FPS por "próximo instante permitido": a 30 FPS de cámara y 20 de límite salen 20/s, no 15.
         if self._next_t is None:

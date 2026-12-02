@@ -17,12 +17,24 @@ from wildwing_vision.control.udp_sender import UdpControlSender, security_status
 from wildwing_vision.security.security_fsm import SecuritySequenceDecoder, SecurityState
 
 
-def _enter_digit(decoder: SecuritySequenceDecoder, digit: int) -> None:
-    """Mantiene la mano en un cuadrante hasta confirmar el dígito y luego la retira."""
-    for _ in range(config.STABLE_FRAMES_REQUIRED):
-        decoder.update(digit)
-    for _ in range(config.RELEASE_COOLDOWN_FRAMES + 1):
-        decoder.update(-1)
+class FakeClock:
+    """Reloj simulado a 30 FPS para la FSM (los tiempos de la clave van en segundos)."""
+    def __init__(self, start: float = 1000.0, fps: float = 30.0):
+        self.t, self.dt = start, 1.0 / fps
+
+    def tick(self) -> float:
+        self.t += self.dt
+        return self.t
+
+
+def _enter_digit(decoder: SecuritySequenceDecoder, digit: int, clock: FakeClock) -> None:
+    """Mantiene el puntero sobre la tecla hasta pulsarla y luego lo retira."""
+    n_hold = int(config.DIGIT_HOLD_SECONDS / clock.dt) + 2
+    n_release = int(config.RELEASE_SECONDS / clock.dt) + 2
+    for _ in range(n_hold):
+        decoder.update(str(digit), clock.tick())
+    for _ in range(n_release):
+        decoder.update(None, clock.tick())
 
 
 class SecurityFieldTests(unittest.TestCase):
@@ -60,26 +72,26 @@ class SecurityFieldTests(unittest.TestCase):
 
 class DecoderStatusTests(unittest.TestCase):
     def test_wrong_pin_goes_back_to_initial_state(self):
-        decoder = SecuritySequenceDecoder(secret_pin=[3, 1, 4, 2])
+        decoder, clock = SecuritySequenceDecoder(secret_pin=[3, 1, 4, 2]), FakeClock()
         for digit in (3, 1, 4, 1):
-            _enter_digit(decoder, digit)
+            _enter_digit(decoder, digit, clock)
         self.assertEqual(security_status_from(decoder), SecurityStatus("DENIED", 4, 4, 0.0))
 
-        decoder.state_message_timer -= 5.0   # ya se ha mostrado el error
-        decoder.update(-1)
+        clock.t += config.DENIED_DISPLAY_SECONDS + 0.1   # ya se ha mostrado el error
+        decoder.update(None, clock.tick())
         self.assertEqual(decoder.state, SecurityState.LOCKED)
         self.assertEqual(security_status_from(decoder), SecurityStatus("LOCKED", 0, 4, 0.0))
 
     def test_correct_pin_is_granted(self):
-        decoder = SecuritySequenceDecoder(secret_pin=[3, 1, 4, 2])
-        _enter_digit(decoder, 3)
-        decoder.update(1)
-        decoder.update(1)
+        decoder, clock = SecuritySequenceDecoder(secret_pin=[3, 1, 4, 2]), FakeClock()
+        _enter_digit(decoder, 3, clock)
+        decoder.update("1", clock.tick())
+        decoder.update("1", clock.tick())
         status = security_status_from(decoder)
         self.assertEqual((status.state, status.entered), ("HOLDING", 1))
         self.assertGreater(status.hold, 0.0)
         for digit in (1, 4, 2):
-            _enter_digit(decoder, digit)
+            _enter_digit(decoder, digit, clock)
         self.assertEqual(security_status_from(decoder).state, "GRANTED")
 
 

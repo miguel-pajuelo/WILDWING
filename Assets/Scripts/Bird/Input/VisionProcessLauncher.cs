@@ -65,7 +65,8 @@ public class VisionProcessLauncher : MonoBehaviour
         }
 
         string python = ResolvePython(config);
-        string args = $"\"{script}\" --parent-pid {Process.GetCurrentProcess().Id} --camera {config.cameraIndex}";
+        // --stdin-commands: las teclas del panel de seguridad (R, B) se mandan por la entrada estándar
+        string args = $"\"{script}\" --parent-pid {Process.GetCurrentProcess().Id} --camera {config.cameraIndex} --stdin-commands";
         if (config.skipSecurity) args += " --skip-security";
         if (!config.showOpenCvWindow) args += " --no-window";
         if (!string.IsNullOrWhiteSpace(config.extraArguments)) args += " " + config.extraArguments.Trim();
@@ -75,6 +76,7 @@ public class VisionProcessLauncher : MonoBehaviour
             WorkingDirectory = Path.GetDirectoryName(script),
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -137,6 +139,26 @@ public class VisionProcessLauncher : MonoBehaviour
             }
             process.Dispose();
             process = null;
+        }
+    }
+
+    /// <summary>
+    /// Manda una tecla a run_control.py (una línea por la entrada estándar), p. ej. "R" o "B".
+    /// Devuelve false si el programa de visión no está en marcha.
+    /// </summary>
+    public bool SendCommand(string command)
+    {
+        if (process == null || process.HasExited) return false;
+        try
+        {
+            process.StandardInput.WriteLine(command);
+            process.StandardInput.Flush();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[Visión] No se pudo mandar '{command}' al programa de visión: {e.Message}");
+            return false;
         }
     }
 

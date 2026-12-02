@@ -25,12 +25,12 @@ public class UdpBirdInputSource : BirdInputSource
     private const int MaxPacketBytes = 512;
     private const int MaxPendingFlaps = 3;
     private const int MaxPinLength = 8;
-    private static readonly string[] SecurityStates = { "LOCKED", "HOLDING", "DENIED", "GRANTED" };
+    private static readonly string[] SecurityStates = { "CALIB", "LOCKED", "HOLDING", "DENIED", "GRANTED" };
 
     /// <summary>Estado de la clave gestual que manda Python (campo "sec" del protocolo).</summary>
     public struct SecurityInfo
     {
-        /// <summary>LOCKED, HOLDING, DENIED, GRANTED, o vacío si Python no usa clave o no llegan datos.</summary>
+        /// <summary>CALIB, LOCKED, HOLDING, DENIED, GRANTED, o vacío si Python no usa clave o no llegan datos.</summary>
         public string State;
         public int Entered;
         public int Length;
@@ -320,7 +320,7 @@ public class UdpBirdInputSource : BirdInputSource
         public string gesture = "NONE";
         public float flap_power = float.NaN;  // opcional: si falta, aletazo a fuerza 1
         public float flap_aim = -1f;          // opcional: si falta, dirección normal
-        public string sec = "";               // opcional: estado de la clave gestual (LOCKED/HOLDING/DENIED/GRANTED)
+        public string sec = "";               // opcional: estado de la clave gestual (CALIB/LOCKED/HOLDING/DENIED/GRANTED)
         public int sec_n;                     // dígitos introducidos
         public int sec_len;                   // longitud de la clave
         public float sec_hold;                // progreso del dígito que se mantiene [0, 1]

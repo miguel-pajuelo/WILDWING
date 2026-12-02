@@ -2,31 +2,32 @@
 WILDWING - Configuración del Módulo de Seguridad y Visión
 Autores: Jorge Ois y Miguel Pajuelo (Grupo B)
 Asignatura: Visión por Ordenador I - ICAI
+
+Seguridad: teclado numérico virtual dibujado sobre la imagen de la cámara que se maneja con un
+objeto de color (tapón de boli, pósit, rotulador...) como puntero. Visión clásica pura:
+umbral en HSV + morfología + contornos + momentos. Los rectángulos van en fracciones de la
+imagen (x, y, ancho, alto), así valen para cualquier resolución de cámara.
 """
 
-import numpy as np
-
 # ==============================================================================
-# CONFIGURACIÓN DEL SISTEMA DE SEGURIDAD (PIN POR CUADRANTES)
+# CLAVE Y TIEMPOS DE LA MÁQUINA DE ESTADOS (segundos, no fotogramas)
 # ==============================================================================
-# Clave secreta por defecto: [3, 1, 4, 2]
 SECRET_PIN = [3, 1, 4, 2]
 PIN_LENGTH = len(SECRET_PIN)
 
-# Fotogramas consecutivos manteniendo la mano en el cuadrante para confirmar (~0.5 s a 30 FPS)
-STABLE_FRAMES_REQUIRED = 15
-
-# Tiempo máximo de inactividad antes de resetear el buffer (segundos)
-TIMEOUT_SECONDS = 6.0
-
-# Pausa mínima de liberación/salida entre dígitos (para no repetir el mismo cuadrante sin querer)
-RELEASE_COOLDOWN_FRAMES = 12
-
-# Modo de detector predeterminado ("classical" = Cuadrantes Tácticos, o "mediapipe")
-DEFAULT_DETECTOR_MODE = "classical"
+# Mantener el puntero sobre una tecla para pulsarla
+DIGIT_HOLD_SECONDS = 0.7
+# Tiempo fuera de la última tecla pulsada antes de que pueda volver a pulsarse
+RELEASE_SECONDS = 0.2
+# Pérdida breve del puntero (o salto a otra tecla) que se tolera sin reiniciar la pulsación
+HOLD_DROPOUT_SECONDS = 0.2
+# Sin puntero en pantalla durante este tiempo, con algún dígito introducido -> se borra la clave
+TIMEOUT_SECONDS = 10.0
+# Tiempo mostrando "clave incorrecta" antes de volver al estado inicial
+DENIED_DISPLAY_SECONDS = 1.8
 
 # ==============================================================================
-# CONFIGURACIÓN DE CÁMARA Y VÍDEO
+# CÁMARA Y VÍDEO
 # ==============================================================================
 DEFAULT_CAMERA_INDEX = 0
 FRAME_WIDTH = 1280
@@ -34,39 +35,60 @@ FRAME_HEIGHT = 720
 TARGET_FPS = 30
 MIRROR_VIEW = True
 
-# ==============================================================================
-# CONFIGURACIÓN DE CUADRANTES TÁCTICOS (VISIÓN CLÁSICA PURA)
-# ==============================================================================
-# Coordenadas y dimensiones de los 4 cuadrantes interactivos en pantalla (x, y, w, h)
-# Los cuadrantes se ubican en las 4 esquinas/laterales para que el usuario, sentado
-# cómodamente en el centro, simplemente extienda la mano hacia cada zona.
-QUADRANT_1 = (40, 175, 330, 230)    # [1] Arriba - Izquierda
-QUADRANT_2 = (910, 175, 330, 230)   # [2] Arriba - Derecha
-QUADRANT_3 = (40, 440, 330, 230)    # [3] Abajo - Izquierda
-QUADRANT_4 = (910, 440, 330, 230)   # [4] Abajo - Derecha
-
-QUADRANTS = {
-    1: {"rect": QUADRANT_1, "name": "ARRIBA - IZQ", "digit": 1},
-    2: {"rect": QUADRANT_2, "name": "ARRIBA - DER", "digit": 2},
-    3: {"rect": QUADRANT_3, "name": "ABAJO - IZQ", "digit": 3},
-    4: {"rect": QUADRANT_4, "name": "ABAJO - DER", "digit": 4},
-}
-
-# Fracción mínima de ocupación/actividad en el cuadrante para considerarlo activo (10%)
-QUADRANT_ACTIVATION_THRESHOLD = 0.10
-
-# Fotogramas iniciales para asentar el modelo de fondo de referencia
-BACKGROUND_WARMUP_FRAMES = 10
-
-# Umbral de diferencia de intensidad en escala de grises para sustracción de fondo
-DIFF_INTENSITY_THRESHOLD = 28
-
-# Mostrar Picture-in-Picture (PiP) de la máscara de movimiento/fondo
-SHOW_MASK_PIP = True
+# Toda la visión de la seguridad se calcula sobre la imagen reducida a este ancho
+PROCESS_WIDTH = 320
 
 # ==============================================================================
-# CONFIGURACIÓN DE MEDIAPIPE (CONTROL DE VUELO Y DETECTOR ALTERNATIVO)
+# CALIBRACIÓN DEL COLOR DEL PUNTERO
 # ==============================================================================
-MP_MAX_NUM_HANDS = 1
-MP_MIN_DETECTION_CONFIDENCE = 0.7
-MP_MIN_TRACKING_CONFIDENCE = 0.6
+# Recuadro donde se pone el objeto para aprender su color (a la derecha de la cara: con la imagen
+# en espejo es la mano derecha del jugador)
+CALIB_BOX = (0.66, 0.36, 0.12, 0.2133)
+# Píxeles con color "de verdad" (en OpenCV: H 0-179, S y V 0-255)
+CALIB_MIN_SATURATION = 80
+CALIB_MIN_VALUE = 50
+# Fracción mínima del recuadro que debe ocupar el objeto
+CALIB_MIN_FILL = 0.25
+# Segundos seguidos con el objeto quieto en el recuadro para dar el color por aprendido
+CALIB_HOLD_SECONDS = 1.0
+# Tolerancia de tono alrededor del tono dominante (con vuelta del rojo 179 -> 0)
+CALIB_HUE_TOLERANCE = 10
+# Si el color aprendido ocupa más de esta fracción de la imagen FUERA del recuadro, el fondo
+# tiene ese color y el puntero no sería fiable: se pide otro objeto
+CALIB_MAX_BACKGROUND_FRACTION = 0.01
+
+# ==============================================================================
+# SEGUIMIENTO DEL PUNTERO
+# ==============================================================================
+# Área mínima de la mancha de color (fracción de la imagen) para aceptarla como puntero
+MARKER_MIN_AREA = 0.0008
+# Suavizado exponencial de la posición (0 = sin suavizar, 1 = no se mueve)
+MARKER_SMOOTHING = 0.45
+
+# ==============================================================================
+# TECLADO VIRTUAL
+# ==============================================================================
+# Teclas 1-4 en una rejilla 2x2 de teclas grandes (fáciles de apuntar). La máquina de estados
+# también entiende "C" (borrar todo) y "<" (borrar el último) si se añaden al teclado.
+KEYPAD_LAYOUT = [
+    ["1", "2"],
+    ["3", "4"],
+]
+# Zona de la imagen que ocupa el teclado (centrado, por debajo de las casillas y del aviso de estado)
+KEYPAD_AREA = (0.20, 0.285, 0.60, 0.68)
+# Separación entre teclas (fracción del tamaño de cada celda)
+KEYPAD_GAP = 0.10
+# Proporción máxima ancho/alto de la celda de cada tecla (1 = cuadradas; más = aprovechar el ancho de la imagen)
+KEYPAD_MAX_ASPECT = 1.4
+# Margen extra de la tecla que se está pulsando (fracción de la tecla): el temblor del pulso
+# en el borde no reinicia la pulsación
+KEYPAD_STICKY_MARGIN = 0.15
+# Segundos tras aprender el color antes de empezar a contar pulsaciones (cuenta atrás en
+# pantalla): da tiempo a llevar el objeto al teclado sin pulsar nada sin querer
+KEYPAD_START_DELAY = 3.0
+
+
+def frac_rect(rect, width: int, height: int):
+    """Rectángulo en fracciones (x, y, w, h) -> píxeles (x, y, w, h) para una imagen width x height."""
+    fx, fy, fw, fh = rect
+    return int(round(fx * width)), int(round(fy * height)), int(round(fw * width)), int(round(fh * height))

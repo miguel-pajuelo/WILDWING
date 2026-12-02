@@ -138,12 +138,16 @@ Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previ
    * **Inmunidad Total:** Funciona de forma inmediata e independiente de fondos de madera de pino, iluminación o tono de piel.
    * **Momentos Espaciales (`cv2.moments`):** Calcula el centroide de masa $(\bar{x}, \bar{y})$ de la mano en tiempo real y superpone una retícula táctica de seguimiento.
    * **Recalibración Inmediata con tecla `[B]` o `[ESPACIO]`:** Permite actualizar el modelo de fondo en 1 fotograma si cambia la iluminación.
+   * **Fondo que se adapta solo:** el fondo de referencia sigue los cambios lentos de luz (`cv2.accumulateWeighted` solo donde no hay movimiento) y, si un cuadrante sigue "ocupado" 8 s seguidos (silla movida, mancha), ese trozo se toma como fondo. Al arrancar se descartan los primeros fotogramas mientras la cámara ajusta la exposición.
+   * **Resolución reducida:** la máscara se calcula a 320 px de ancho (la ocupación de un cuadrante es una proporción): unas 4-5 veces más rápido que a 1280x720. Los cuadrantes van en fracciones de la imagen, así que sirven para cualquier cámara.
+   * **Un solo cuadrante:** si hay movimiento en varios a la vez (cambio de luz, cuerpo entero) no cuenta como dígito.
    * **MediaPipe Hands:** Disponible como detector alternativo pulsando la tecla `[M]`.
 
 2. **Decodificador Secuencial y Máquina de Estados Finitos (FSM):**
-   * **Filtro de estabilidad temporal (antirrebote):** Requiere mantener la mano en el cuadrante durante 15 fotogramas ($\sim 0.5\text{ s}$) antes de confirmar cada dígito.
-   * **Cooldown inter-dígitos:** Impide registrar múltiples veces el mismo cuadrante sin retirar o mover la mano antes.
-   * **Timeout de inactividad:** Si transcurren más de 6 segundos sin introducir un nuevo dígito, el buffer se limpia automáticamente.
+   * **Filtro de estabilidad temporal (antirrebote):** Requiere mantener la mano en el cuadrante 0,6 s (tiempo real, no fotogramas: cuesta lo mismo a 30 FPS que a 8 FPS; un parpadeo corto de la detección no reinicia la barra) antes de confirmar cada dígito.
+   * **Hay que soltar el cuadrante:** después de un dígito, ese cuadrante no vuelve a contar hasta que la mano sale de él (0,25 s). Una mano quieta no teclea 1-1-1-1.
+   * **Timeout de inactividad:** Si pasan más de 6 segundos sin mano en pantalla, los dígitos introducidos se borran.
+   * **Clave oculta:** las casillas muestran puntos, no los dígitos, y la consola tampoco los escribe.
    * **Lógica de reset y error:** Si los 4 dígitos introducidos no coinciden con la clave maestra, emite un aviso visual en rojo y resetea el buffer.
 
 3. **HUD Interactivo de Grado Aeroespacial:**
@@ -179,6 +183,9 @@ Al darle a **Play**, Unity lanza `run_control.py` solo y muestra el **panel de s
 Enter ni si falla la cámara) hasta que Python confirma la clave correcta (`sec: "GRANTED"` en el protocolo UDP,
 ver `docs/protocolo_udp.md`). Si la clave es incorrecta se borra y se vuelve al estado inicial. Para pruebas sin
 cámara, activar `skipSecurity` en `Assets/Resources/WildwingFX/VisionLaunchConfig`.
+
+Como Python no abre ventana propia, Unity le reenvía las teclas del panel por la entrada estándar
+(`--stdin-commands`): **`R`** borra la clave y **`B`** recalibra el fondo (con las manos fuera de los cuadrantes).
 
 ---
 

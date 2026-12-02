@@ -44,8 +44,9 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 
 Valores de `gesture`: `NONE`, `GLIDE`, `FLAP`, `TURN`, `DIVE`, `BRAKE`.
 
-Valores de `sec`: `LOCKED` (esperando dígito), `HOLDING` (manteniendo la mano en un cuadrante), `DENIED`
-(clave incorrecta: a los 1.8 s se borra y se vuelve a `LOCKED` con 0 dígitos) y `GRANTED` (clave correcta).
+Valores de `sec`: `CALIB` (aprendiendo el color del objeto-puntero; `sec_hold` = progreso de la calibración),
+`LOCKED` (esperando dígito), `HOLDING` (puntero quieto sobre una tecla; `sec_hold` = progreso de la pulsación),
+`DENIED` (clave incorrecta: se borra y se vuelve al inicio) y `GRANTED` (clave correcta).
 
 ### Sistema de seguridad
 
@@ -54,6 +55,20 @@ campo `sec`. Unity (`VisionStartGate`) deja el juego en pausa con el panel de se
 (ni con Enter ni si la cámara falla) hasta recibir `sec: "GRANTED"`. A partir de ahí los paquetes de control
 siguen llevando `sec: "GRANTED"`; si vuelve a llegar otro estado (tecla `L` en la ventana de OpenCV), Unity
 vuelve a pausar el juego hasta que se introduzca la clave otra vez.
+
+Funcionamiento (visión clásica, sin sustracción de fondo): el jugador usa un **objeto de color** (tapón de
+boli, pósit...) como puntero.
+
+1. **`CALIB`**: se pone el objeto en el recuadro que dibuja Python para aprender su color
+   (`sec_hold` = progreso de la calibración).
+2. **Teclado virtual** de 4 teclas grandes (1-4, rejilla 2x2) que se activa tras una cuenta atrás de 3 s, dibujado sobre la imagen que Python envía
+   por el puerto de vídeo. Una tecla se pulsa dejando el puntero encima hasta que se llena un anillo
+   (`HOLDING`, con `sec_hold` como progreso). La clave tiene 4 dígitos; Unity solo recibe cuántos van
+   (`sec_n`), nunca los valores.
+3. Si la clave es incorrecta: `DENIED` y se vuelve al inicio. Si es correcta: `GRANTED`.
+
+Teclas del panel de Unity (se reenvían a Python por stdin con `--stdin-commands`): `R` = borrar la clave,
+`B` = volver a calibrar el color.
 
 Si no hay ningún gesto (todo a 0), el pájaro hace lo mismo que con el teclado sin pulsar nada:
 vuela aleteando a velocidad de crucero.
