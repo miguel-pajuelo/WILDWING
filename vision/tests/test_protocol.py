@@ -82,6 +82,15 @@ class EncodeDecodeTests(unittest.TestCase):
         self.assertEqual(stream.next_packet(flap_aim=None).flap_power, 0.3)
         self.assertEqual(stream.next_packet(flap_aim=None).flap_aim, -1.0)
 
+    def test_fps_round_trip_optional_and_clamped(self):
+        packet = ControlPacket(sid=1, seq=0, t=0.0, tracking=False, fps=29.66)
+        self.assertEqual(decode_packet(encode_packet(packet)).fps, 29.7)
+        self.assertEqual(decode_packet(_message()).fps, 0.0)
+        self.assertEqual(decode_packet(_message(fps=-5)).fps, 0.0)
+        self.assertEqual(decode_packet(_message(fps=5000)).fps, 1000.0)
+        with self.assertRaises(ProtocolError):
+            decode_packet(_message(fps="fast"))
+
     def test_unknown_gesture_from_wire_is_ignored(self):
         self.assertEqual(decode_packet(_message(gesture="LOOP")).gesture, "NONE")
 

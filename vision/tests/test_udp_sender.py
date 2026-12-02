@@ -25,7 +25,7 @@ class UdpSenderTests(unittest.TestCase):
             flaps = 0
             packets = []
             for out in outputs:
-                sender.send(out, capture_time=1.0)
+                sender.send(out, capture_time=1.0, fps=30.04)
                 packet = decode_packet(listener.recvfrom(1024)[0])
                 packets.append(packet)
                 flaps += receiver.accept(packet)
@@ -33,6 +33,7 @@ class UdpSenderTests(unittest.TestCase):
             self.assertEqual(sender.flaps, 2)
             self.assertEqual(packets[2].turn, -0.5)
             self.assertFalse(packets[3].tracking)
+            self.assertEqual(packets[3].fps, 30.0)  # los FPS llegan aunque no haya persona
         finally:
             sender.close()
             listener.close()

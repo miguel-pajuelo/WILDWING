@@ -3,6 +3,7 @@ using System.Diagnostics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Debug = UnityEngine.Debug;
 
@@ -68,8 +69,10 @@ namespace Wildwing.Environment.Vegetation
             public float nearDistance, maxDistance;
             public bool castShadows;
 
-            public Matrix4x4[] nearBuffer = new Matrix4x4[256];
+            public Matrix4x4[] nearBuffer = new Matrix4x4[256];       // cerca, SIN sombra
             public int nearCount;
+            public Matrix4x4[] nearShadowBuffer = new Matrix4x4[256]; // cerca y dentro de la Shadow Distance: CON sombra
+            public int nearShadowCount;
             public Matrix4x4[] farBuffer = new Matrix4x4[256];
             public int farCount;
             public Matrix4x4[] sideBuffer = new Matrix4x4[256];
@@ -970,7 +973,13 @@ namespace Wildwing.Environment.Vegetation
             Vector3 camPos = cam.transform.position;
             GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
 
-            foreach (Proto p in protos) { p.nearCount = 0; p.farCount = 0; }
+            foreach (Proto p in protos) { p.nearCount = 0; p.nearShadowCount = 0; p.farCount = 0; }
+
+            // Solo proyectan sombra los arboles dentro de la Shadow Distance de URP. Antes proyectaban todos los
+            // cercanos (hasta 150 m) y, como el lote usaba los limites de todo el mundo, se pintaban en TODAS las
+            // cascadas de sombra: era lo que hundia los FPS al volar entre arboles.
+            float shadowDist = CurrentShadowDistance();
+            float shadow2 = shadowDist * shadowDist;
 
             for (int x = 0; x < cellsX; x++)
             {
@@ -990,13 +999,17 @@ namespace Wildwing.Environment.Vegetation
                         Proto p = protos[k];
                         if (dMin > p.maxDistance) continue;
 
-                        if (dMax <= p.nearDistance)
+                        if (dMin > p.nearDistance)
+                        {
+                            if (p.farTopMesh != null) AppendAll(list, ref p.farBuffer, ref p.farCount);
+                        }
+                        else if (dMax <= p.nearDistance && (!p.castShadows || dMin > shadowDist))
                         {
                             AppendAll(list, ref p.nearBuffer, ref p.nearCount);
                         }
-                        else if (dMin > p.nearDistance)
+                        else if (p.castShadows && dMax <= Mathf.Min(shadowDist, p.nearDistance))
                         {
-                            if (p.farTopMesh != null) AppendAll(list, ref p.farBuffer, ref p.farCount);
+                            AppendAll(list, ref p.nearShadowBuffer, ref p.nearShadowCount);
                         }
                         else
                         {
@@ -1006,7 +1019,11 @@ namespace Wildwing.Environment.Vegetation
                                 Matrix4x4 m = list[i];
                                 float dx = m.m03 - camPos.x, dy = m.m13 - camPos.y, dz = m.m23 - camPos.z;
                                 float d2 = dx * dx + dy * dy + dz * dz;
-                                if (d2 <= near2) Append(m, ref p.nearBuffer, ref p.nearCount);
+                                if (d2 <= near2)
+                                {
+                                    if (p.castShadows && d2 <= shadow2) Append(m, ref p.nearShadowBuffer, ref p.nearShadowCount);
+                                    else Append(m, ref p.nearBuffer, ref p.nearCount);
+                                }
                                 else if (p.farTopMesh != null && d2 <= max2) Append(m, ref p.farBuffer, ref p.farCount);
                             }
                         }
@@ -1019,30 +1036,39 @@ namespace Wildwing.Environment.Vegetation
             if (flatForward.sqrMagnitude < 1e-4f) flatForward = Vector3.ProjectOnPlane(cam.transform.up, Vector3.up);
             Quaternion billboard = Quaternion.LookRotation(flatForward.normalized, Vector3.up);
 
+            // Limites ajustados para el lote con sombra: asi URP solo lo mete en las cascadas que lo tocan.
+            Bounds shadowBounds = new Bounds(camPos, Vector3.one * (2f * shadowDist + 80f));
+
             int near = 0, far = 0;
             foreach (Proto p in protos)
             {
-                near += p.nearCount;
+                near += p.nearCount + p.nearShadowCount;
                 far += p.farCount;
-                DrawNear(p);
+                DrawNear(p, p.nearBuffer, p.nearCount, ShadowCastingMode.Off, worldBounds);
+                DrawNear(p, p.nearShadowBuffer, p.nearShadowCount, ShadowCastingMode.On, shadowBounds);
                 DrawFar(p, billboard);
             }
             drawnNearLastFrame = near;
             drawnFarLastFrame = far;
         }
 
-        private void DrawNear(Proto p)
+        private static float CurrentShadowDistance()
         {
-            if (p.nearCount == 0) return;
-            ShadowCastingMode shadows = p.castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            return urp != null ? urp.shadowDistance : QualitySettings.shadowDistance;
+        }
+
+        private void DrawNear(Proto p, Matrix4x4[] buffer, int count, ShadowCastingMode shadows, Bounds bounds)
+        {
+            if (count == 0) return;
 
             foreach (Part part in p.parts)
             {
-                Matrix4x4[] data = p.nearBuffer;
+                Matrix4x4[] data = buffer;
                 if (!part.isIdentity)
                 {
-                    EnsureCapacity(ref partScratch, p.nearCount);
-                    for (int i = 0; i < p.nearCount; i++) partScratch[i] = p.nearBuffer[i] * part.local;
+                    EnsureCapacity(ref partScratch, count);
+                    for (int i = 0; i < count; i++) partScratch[i] = buffer[i] * part.local;
                     data = partScratch;
                 }
 
@@ -1052,12 +1078,12 @@ namespace Wildwing.Environment.Vegetation
                     if (mat == null) continue;
                     RenderParams rp = new RenderParams(mat)
                     {
-                        worldBounds = worldBounds,
+                        worldBounds = bounds,
                         shadowCastingMode = shadows,
                         receiveShadows = true,
                         layer = gameObject.layer
                     };
-                    DrawChunks(rp, part.mesh, sub, data, p.nearCount);
+                    DrawChunks(rp, part.mesh, sub, data, count);
                 }
             }
         }

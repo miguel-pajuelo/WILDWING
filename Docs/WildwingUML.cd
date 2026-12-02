@@ -1,0 +1,998 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ClassDiagram MajorVersion="1" MinorVersion="1">
+  <Comment CommentText="Visión (Python, cámara + gestos) → UDP">
+    <Position X="0.5" Y="6.8" Height="0.4" Width="2.2" />
+  </Comment>
+  <Comment CommentText="Entrada">
+    <Position X="0.5" Y="0.0" Height="0.4" Width="2.2" />
+  </Comment>
+  <Comment CommentText="Pájaro y cámara">
+    <Position X="5.5" Y="0.0" Height="0.4" Width="2.2" />
+  </Comment>
+  <Comment CommentText="Circuito de aros">
+    <Position X="11.5" Y="0.0" Height="0.4" Width="2.2" />
+  </Comment>
+  <Comment CommentText="Mundo / entorno">
+    <Position X="8.4" Y="6.8" Height="0.4" Width="2.2" />
+  </Comment>
+  <Class Name="BirdInputSource">
+    <Position X="0.5" Y="0.5" Width="2.4" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\BirdInputSource.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="KeyboardBirdInput">
+    <Position X="0.5" Y="2.6" Width="2.4" />
+    <Members>
+      <Field Name="responsiveness" Hidden="true" />
+      <Field Name="current" Hidden="true" />
+      <Field Name="flapPending" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\KeyboardBirdInput.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="UdpBirdInputSource">
+    <Position X="2.75" Y="2.6" Width="2.4" />
+    <Members>
+      <Field Name="ProtocolVersion" Hidden="true" />
+      <Field Name="U32" Hidden="true" />
+      <Field Name="HalfU32" Hidden="true" />
+      <Field Name="MaxPacketBytes" Hidden="true" />
+      <Field Name="MaxPendingFlaps" Hidden="true" />
+      <Method Name="AttachToBirds" Hidden="true" />
+      <Field Name="port" Hidden="true" />
+      <Field Name="localhostOnly" Hidden="true" />
+      <Field Name="noDataTimeout" Hidden="true" />
+      <Field Name="showVisionHud" Hidden="true" />
+      <Field Name="showPacketDebug" Hidden="true" />
+      <Field Name="stateLock" Hidden="true" />
+      <Field Name="latestAxes" Hidden="true" />
+      <Field Name="latestTracking" Hidden="true" />
+      <Field Name="latestGesture" Hidden="true" />
+      <Field Name="latestFlapPower" Hidden="true" />
+      <Field Name="latestFlapAim" Hidden="true" />
+      <Field Name="lastPacketTicks" Hidden="true" />
+      <Field Name="pendingFlaps" Hidden="true" />
+      <Field Name="hasSession" Hidden="true" />
+      <Field Name="sessionId" Hidden="true" />
+      <Field Name="lastSeq" Hidden="true" />
+      <Field Name="lastFlaps" Hidden="true" />
+      <Field Name="packetsAccepted" Hidden="true" />
+      <Field Name="packetsRejected" Hidden="true" />
+      <Field Name="lastError" Hidden="true" />
+      <Field Name="clock" Hidden="true" />
+      <Field Name="udp" Hidden="true" />
+      <Field Name="receiveThread" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnDisable" Hidden="true" />
+      <Method Name="StartListening" Hidden="true" />
+      <Method Name="StopListening" Hidden="true" />
+      <Method Name="ReceiveLoop" Hidden="true" />
+      <Method Name="HandleDatagram" Hidden="true" />
+      <Method Name="TryParse" Hidden="true" />
+      <Method Name="IsFinite" Hidden="true" />
+      <Method Name="Mod32" Hidden="true" />
+      <Method Name="HasFreshData" Hidden="true" />
+      <Method Name="OnGUI" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\UdpBirdInputSource.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="fallback" />
+    </ShowAsAssociation>
+  </Class>
+  <Struct Name="BirdInput">
+    <Position X="0.5" Y="4.5" Width="2.4" />
+    <Members>
+      <Field Name="FlapStrength" Hidden="true" />
+      <Field Name="HasFlapAim" Hidden="true" />
+      <Field Name="FlapAim" Hidden="true" />
+      <Field Name="None" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\BirdInput.cs</FileName>
+    </TypeIdentifier>
+  </Struct>
+  <Class Name="BirdController">
+    <Position X="5.5" Y="0.5" Width="2.4" />
+    <Members>
+      <Field Name="startFlightSpeed" Hidden="true" />
+      <Field Name="minFlightSpeed" Hidden="true" />
+      <Field Name="maxFlightSpeed" Hidden="true" />
+      <Field Name="maxFlapSpeed" Hidden="true" />
+      <Field Name="idleFlapThrust" Hidden="true" />
+      <Field Name="flapForwardImpulse" Hidden="true" />
+      <Field Name="flapMomentumBonus" Hidden="true" />
+      <Field Name="flapMomentumPerFlap" Hidden="true" />
+      <Field Name="flapMomentumDecay" Hidden="true" />
+      <Field Name="dragFlapping" Hidden="true" />
+      <Field Name="dragGliding" Hidden="true" />
+      <Field Name="dragDiving" Hidden="true" />
+      <Field Name="gravityMultiplier" Hidden="true" />
+      <Field Name="downhillGravityScale" Hidden="true" />
+      <Field Name="uphillGravityScale" Hidden="true" />
+      <Field Name="liftGravityScale" Hidden="true" />
+      <Field Name="stallSpeedThreshold" Hidden="true" />
+      <Field Name="stallSinkSpeed" Hidden="true" />
+      <Field Name="stallMinHorizontalSpeed" Hidden="true" />
+      <Field Name="groundAssistDuration" Hidden="true" />
+      <Field Name="groundAssistGravity" Hidden="true" />
+      <Field Name="waterSurfaceClearance" Hidden="true" />
+      <Field Name="diveClimbDamping" Hidden="true" />
+      <Field Name="glidePitch" Hidden="true" />
+      <Field Name="divePitch" Hidden="true" />
+      <Field Name="pitchResponse" Hidden="true" />
+      <Field Name="climbPitchAngle" Hidden="true" />
+      <Field Name="climbRateForFullPitch" Hidden="true" />
+      <Field Name="climbPitchResponse" Hidden="true" />
+      <Field Name="maxSteepClimbAngle" Hidden="true" />
+      <Field Name="steepnessPerFlap" Hidden="true" />
+      <Field Name="steepnessDecay" Hidden="true" />
+      <Field Name="levelOffDelay" Hidden="true" />
+      <Field Name="levelOffPitchResponse" Hidden="true" />
+      <Field Name="turnRate" Hidden="true" />
+      <Field Name="brakeDeceleration" Hidden="true" />
+      <Field Name="dragBraking" Hidden="true" />
+      <Field Name="brakePitchAngle" Hidden="true" />
+      <Field Name="brakePitchResponse" Hidden="true" />
+      <Field Name="brakeLift" Hidden="true" />
+      <Field Name="flapDuration" Hidden="true" />
+      <Field Name="flapHurryMultiplier" Hidden="true" />
+      <Field Name="maxQueuedFlaps" Hidden="true" />
+      <Field Name="climbMultiplier" Hidden="true" />
+      <Field Name="flapImpulse" Hidden="true" />
+      <Field Name="flapPushFraction" Hidden="true" />
+      <Field Name="maxFlapPushTime" Hidden="true" />
+      <Field Name="maxClimbRate" Hidden="true" />
+      <Field Name="climbBrake" Hidden="true" />
+      <Field Name="aimStraightThrust" Hidden="true" />
+      <Field Name="aimStraightLift" Hidden="true" />
+      <Field Name="aimVerticalThrust" Hidden="true" />
+      <Field Name="aimVerticalLift" Hidden="true" />
+      <Field Name="debugSpeed" Hidden="true" />
+      <Field Name="debugAcceleration" Hidden="true" />
+      <Field Name="debugClimbVelocity" Hidden="true" />
+      <Field Name="rb" Hidden="true" />
+      <Field Name="yaw" Hidden="true" />
+      <Field Name="isFlapping" Hidden="true" />
+      <Field Name="flapProgress" Hidden="true" />
+      <Field Name="queuedFlaps" Hidden="true" />
+      <Field Name="flapPushTimeLeft" Hidden="true" />
+      <Field Name="pushDuration" Hidden="true" />
+      <Field Name="pushStrength" Hidden="true" />
+      <Field Name="flapThrustScale" Hidden="true" />
+      <Field Name="flapLiftScale" Hidden="true" />
+      <Field Name="nextFlapStrength" Hidden="true" />
+      <Field Name="nextFlapThrustScale" Hidden="true" />
+      <Field Name="nextFlapLiftScale" Hidden="true" />
+      <Field Name="isTouchingSomething" Hidden="true" />
+      <Field Name="groundAssistTimer" Hidden="true" />
+      <Field Name="climbPitch" Hidden="true" />
+      <Field Name="flapMomentum" Hidden="true" />
+      <Field Name="climbSteepness" Hidden="true" />
+      <Field Name="timeSinceFlapInput" Hidden="true" />
+      <Field Name="brakePitch" Hidden="true" />
+      <Field Name="GroundAssistTimer" Hidden="true" />
+      <Field Name="GroundAssistGravity" Hidden="true" />
+      <Property Name="IsOnWater" Hidden="true" />
+      <Property Name="Acceleration" Hidden="true" />
+      <Field Name="BodyPitch" Hidden="true" />
+      <Field Name="BrakePitch" Hidden="true" />
+      <Field Name="ClimbSteepness" Hidden="true" />
+      <Field Name="NormalizedSpeed" Hidden="true" />
+      <Field Name="FlapDuration" Hidden="true" />
+      <Field Name="FlapProgress" Hidden="true" />
+      <Field Name="FlapRateMultiplier" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="FixedUpdate" Hidden="true" />
+      <Method Name="UpdateWaterSurface" Hidden="true" />
+      <Method Name="UpdateFlapState" Hidden="true" />
+      <Method Name="StartFlap" Hidden="true" />
+      <Method Name="AimScales" Hidden="true" />
+      <Method Name="OnCollisionEnter" Hidden="true" />
+      <Method Name="OnCollisionStay" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\BirdController.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="inputSource" />
+      <Property Name="CurrentInput" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="BirdVisuals">
+    <Position X="5.5" Y="4.6" Width="2.4" />
+    <Members>
+      <Field Name="animator" Hidden="true" />
+      <Field Name="model" Hidden="true" />
+      <Field Name="glidePoseTime" Hidden="true" />
+      <Field Name="divePoseTime" Hidden="true" />
+      <Field Name="flapStartPoseTime" Hidden="true" />
+      <Field Name="flapStartBlend" Hidden="true" />
+      <Field Name="normalFlapSpeed" Hidden="true" />
+      <Field Name="settleSpeed" Hidden="true" />
+      <Field Name="settleBraking" Hidden="true" />
+      <Field Name="animSpeedSmoothing" Hidden="true" />
+      <Field Name="glideFlexAmount" Hidden="true" />
+      <Field Name="glideFlexFrequency" Hidden="true" />
+      <Field Name="flexFadeInTime" Hidden="true" />
+      <Field Name="glideFlapCheckInterval" Hidden="true" />
+      <Field Name="glideFlapChance" Hidden="true" />
+      <Field Name="glideFlapCountWeights" Hidden="true" />
+      <Field Name="glideFlapSpeed" Hidden="true" />
+      <Field Name="glideFlapLift" Hidden="true" />
+      <Field Name="flapBobHeight" Hidden="true" />
+      <Field Name="flapBobPhase" Hidden="true" />
+      <Field Name="turbulenceAngle" Hidden="true" />
+      <Field Name="turbulenceFrequency" Hidden="true" />
+      <Field Name="maxBankAngle" Hidden="true" />
+      <Field Name="bankSmoothing" Hidden="true" />
+      <Field Name="brakeFlapSpeed" Hidden="true" />
+      <Field Name="brakeFlutterIntensity" Hidden="true" />
+      <Field Name="leftWingRoot" Hidden="true" />
+      <Field Name="rightWingRoot" Hidden="true" />
+      <Field Name="diveFoldAmount" Hidden="true" />
+      <Field Name="foldedOutwardAngle" Hidden="true" />
+      <Field Name="foldedVerticalAngle" Hidden="true" />
+      <Field Name="foldSmoothing" Hidden="true" />
+      <Field Name="currentAnimTime" Hidden="true" />
+      <Field Name="modelBaseRotation" Hidden="true" />
+      <Field Name="modelBasePosition" Hidden="true" />
+      <Field Name="currentBank" Hidden="true" />
+      <Field Name="bobWeight" Hidden="true" />
+      <Field Name="foldWeight" Hidden="true" />
+      <Field Name="noiseSeed" Hidden="true" />
+      <Field Name="clipLength" Hidden="true" />
+      <Field Name="strokeTimeLeft" Hidden="true" />
+      <Field Name="strokeSpeed" Hidden="true" />
+      <Field Name="glideFlapTimer" Hidden="true" />
+      <Field Name="burstCyclesLeft" Hidden="true" />
+      <Field Name="burstCycleTimer" Hidden="true" />
+      <Field Name="burstCycleDuration" Hidden="true" />
+      <Field Name="flyStateHash" Hidden="true" />
+      <Field Name="heldPose" Hidden="true" />
+      <Field Name="flexTime" Hidden="true" />
+      <Field Name="flexWeight" Hidden="true" />
+      <Field Name="settling" Hidden="true" />
+      <Field Name="manualCyclesPerSecond" Hidden="true" />
+      <Field Name="currentAnimSpeedBeforeManual" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnDisable" Hidden="true" />
+      <Method Name="OnFlapped" Hidden="true" />
+      <Method Name="PlayerFlapAnimSpeed" Hidden="true" />
+      <Method Name="StartGlideBurst" Hidden="true" />
+      <Method Name="UpdateGlideBurstLift" Hidden="true" />
+      <Method Name="StartStroke" Hidden="true" />
+      <Method Name="PickGlideFlapCount" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="UpdateWingAnimation" Hidden="true" />
+      <Method Name="HoldPose" Hidden="true" />
+      <Method Name="LeaveManualControl" Hidden="true" />
+      <Method Name="SetAnimSpeed" Hidden="true" />
+      <Method Name="LateUpdate" Hidden="true" />
+      <Method Name="FoldWing" Hidden="true" />
+      <Method Name="FirstChild" Hidden="true" />
+      <Method Name="FindDeep" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\BirdVisuals.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="controller" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="FlightPathMarker">
+    <Position X="8.4" Y="4.6" Width="2.4" />
+    <Members>
+      <Field Name="viewCamera" Hidden="true" />
+      <Field Name="distanceAhead" Hidden="true" />
+      <Field Name="heightAbove" Hidden="true" />
+      <Field Name="minSpeedForVelocity" Hidden="true" />
+      <Field Name="headingSmoothTime" Hidden="true" />
+      <Field Name="pitchMinCutoff" Hidden="true" />
+      <Field Name="pitchBeta" Hidden="true" />
+      <Field Name="pitchDerivativeCutoff" Hidden="true" />
+      <Field Name="arrowColor" Hidden="true" />
+      <Field Name="arrowLength" Hidden="true" />
+      <Field Name="headLengthRatio" Hidden="true" />
+      <Field Name="headRadiusRatio" Hidden="true" />
+      <Field Name="shaftRadiusRatio" Hidden="true" />
+      <Field Name="shadowBrightness" Hidden="true" />
+      <Field Name="constantScreenSize" Hidden="true" />
+      <Field Name="screenSize" Hidden="true" />
+      <Field Name="enablePulsing" Hidden="true" />
+      <Field Name="birdRb" Hidden="true" />
+      <Field Name="visualContainer" Hidden="true" />
+      <Field Name="arrowMaterial" Hidden="true" />
+      <Field Name="shadingTexture" Hidden="true" />
+      <Field Name="arrowMesh" Hidden="true" />
+      <Field Name="smoothedDirection" Hidden="true" />
+      <Field Name="filterInitialized" Hidden="true" />
+      <Field Name="filteredYaw" Hidden="true" />
+      <Field Name="filteredPitch" Hidden="true" />
+      <Field Name="pitchRate" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="CreateVisualsIfNeeded" Hidden="true" />
+      <Method Name="BuildShadingRamp" Hidden="true" />
+      <Method Name="CreatePart" Hidden="true" />
+      <Method Name="BuildArrowMesh" Hidden="true" />
+      <Method Name="ConeNormal" Hidden="true" />
+      <Method Name="Shade" Hidden="true" />
+      <Method Name="RawDirection" Hidden="true" />
+      <Method Name="RawYaw" Hidden="true" />
+      <Method Name="RawPitch" Hidden="true" />
+      <Method Name="LowPassAlpha" Hidden="true" />
+      <Method Name="UpdateDirection" Hidden="true" />
+      <Method Name="LateUpdate" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\FlightPathMarker.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="bird" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="BirdCameraFollow">
+    <Position X="8.4" Y="0.5" Width="2.4" />
+    <Members>
+      <Field Name="target" Hidden="true" />
+      <Field Name="distance" Hidden="true" />
+      <Field Name="height" Hidden="true" />
+      <Field Name="lookOffset" Hidden="true" />
+      <Field Name="yawSmoothing" Hidden="true" />
+      <Field Name="enableScrollZoom" Hidden="true" />
+      <Field Name="minDistance" Hidden="true" />
+      <Field Name="maxDistance" Hidden="true" />
+      <Field Name="zoomSpeed" Hidden="true" />
+      <Field Name="climbingHeightOffset" Hidden="true" />
+      <Field Name="climbLookAbove" Hidden="true" />
+      <Field Name="climbAngleForMaxCameraShift" Hidden="true" />
+      <Field Name="divingHeightOffset" Hidden="true" />
+      <Field Name="diveAngleForFullEffect" Hidden="true" />
+      <Field Name="pitchEffectSmoothTime" Hidden="true" />
+      <Field Name="followGuide" Hidden="true" />
+      <Field Name="guideLookWeight" Hidden="true" />
+      <Field Name="enableFreeLook" Hidden="true" />
+      <Field Name="mouseSensitivity" Hidden="true" />
+      <Field Name="requireRightClickToLook" Hidden="true" />
+      <Field Name="pitchLookLimits" Hidden="true" />
+      <Field Name="yawLookLimits" Hidden="true" />
+      <Field Name="autoRecenter" Hidden="true" />
+      <Field Name="recenterDelay" Hidden="true" />
+      <Field Name="recenterSpeed" Hidden="true" />
+      <Field Name="avoidObstacles" Hidden="true" />
+      <Field Name="obstacleLayers" Hidden="true" />
+      <Field Name="collisionRadius" Hidden="true" />
+      <Field Name="minCollisionDistance" Hidden="true" />
+      <Field Name="collisionRecoverTime" Hidden="true" />
+      <Field Name="widenFovWithSpeed" Hidden="true" />
+      <Field Name="fieldOfView" Hidden="true" />
+      <Field Name="maxSpeedFov" Hidden="true" />
+      <Field Name="fovSmoothing" Hidden="true" />
+      <Field Name="cam" Hidden="true" />
+      <Field Name="currentYaw" Hidden="true" />
+      <Field Name="currentHeight" Hidden="true" />
+      <Field Name="currentLookUp" Hidden="true" />
+      <Field Name="collisionDistanceFactor" Hidden="true" />
+      <Field Name="collisionFactorVelocity" Hidden="true" />
+      <Field Name="collisionHits" Hidden="true" />
+      <Field Name="lookYaw" Hidden="true" />
+      <Field Name="lookPitch" Hidden="true" />
+      <Field Name="timeSinceLastLookInput" Hidden="true" />
+      <Field Name="hasGyro" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Method Name="EnsureVisualHelpers" Hidden="true" />
+      <Method Name="TargetYaw" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="ApplyTransform" Hidden="true" />
+      <Method Name="ResolveCameraCollision" Hidden="true" />
+      <Method Name="LateUpdate" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Camera\BirdCameraFollow.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="bird" />
+      <Field Name="guideMarker" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="Wildwing.Rings.FlightRingCourse">
+    <Position X="11.5" Y="0.5" Width="2.4" />
+    <Members>
+      <Field Name="courseName" Hidden="true" />
+      <Field Name="tutorialLayoutVersion" Hidden="true" />
+      <Field Name="totalTime" Hidden="true" />
+      <Field Name="failOnTimeOut" Hidden="true" />
+      <Field Name="showHUD" Hidden="true" />
+      <Field Name="showUpcomingRings" Hidden="true" />
+      <Field Name="upcomingRingsVisible" Hidden="true" />
+      <Method Name="IsUpcomingRingShown" Hidden="true" />
+      <Field Name="showNextRingInfo" Hidden="true" />
+      <Field Name="restartDelayAfterComplete" Hidden="true" />
+      <Field Name="placeBirdBehindStartRing" Hidden="true" />
+      <Field Name="startRunwayDistance" Hidden="true" />
+      <Field Name="startHeightOffset" Hidden="true" />
+      <Field Name="startMinClearance" Hidden="true" />
+      <Field Name="state" Hidden="true" />
+      <Field Name="currentRingIndex" Hidden="true" />
+      <Field Name="elapsedTime" Hidden="true" />
+      <Field Name="remainingTime" Hidden="true" />
+      <Field Name="statusBanner" Hidden="true" />
+      <Field Name="bannerTimer" Hidden="true" />
+      <Field Name="cachedBird" Hidden="true" />
+      <Field Name="IsCourseActive" Hidden="true" />
+      <Field Name="CurrentRingIndex" Hidden="true" />
+      <Field Name="RemainingTime" Hidden="true" />
+      <Field Name="ElapsedTime" Hidden="true" />
+      <Field Name="TotalRingsCount" Hidden="true" />
+      <Field Name="RingsAfterStart" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="PlaceBirdBehindStartRing" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Method Name="RebuildCourseFromChildren" Hidden="true" />
+      <Method Name="ApplyRolesToRings" Hidden="true" />
+      <Method Name="BuildTargetBanner" Hidden="true" />
+      <Method Name="FailTimeout" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="UpdateTargetArrow" Hidden="true" />
+      <Method Name="EnsureTargetArrow" Hidden="true" />
+      <Method Name="ShowBanner" Hidden="true" />
+      <Method Name="OnGUI" Hidden="true" />
+      <Method Name="BuildNextRingInfo" Hidden="true" />
+      <Method Name="OnDrawGizmos" Hidden="true" />
+      <Method Name="CatmullRom" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Rings\FlightRingCourse.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="targetArrow" />
+      <Field Name="State" />
+    </ShowAsAssociation>
+    <ShowAsCollectionAssociation>
+      <Field Name="rings" />
+    </ShowAsCollectionAssociation>
+  </Class>
+  <Class Name="Wildwing.Rings.FlightRing">
+    <Position X="11.5" Y="4.6" Width="2.4" />
+    <Members>
+      <Field Name="role" Hidden="true" />
+      <Field Name="ringRadius" Hidden="true" />
+      <Field Name="tubeRadius" Hidden="true" />
+      <Field Name="detectionRadius" Hidden="true" />
+      <Field Name="hint" Hidden="true" />
+      <Field Name="enablePulse" Hidden="true" />
+      <Field Name="rotateInnerField" Hidden="true" />
+      <Field Name="enableDirectionFunnel" Hidden="true" />
+      <Field Name="materialStartGreen" Hidden="true" />
+      <Field Name="materialNextOrange" Hidden="true" />
+      <Field Name="materialFutureGray" Hidden="true" />
+      <Field Name="materialFinishGold" Hidden="true" />
+      <Field Name="materialInnerField" Hidden="true" />
+      <Field Name="parentCourse" Hidden="true" />
+      <Field Name="torusRenderer" Hidden="true" />
+      <Field Name="torusFilter" Hidden="true" />
+      <Field Name="innerFieldTransform" Hidden="true" />
+      <Field Name="innerRenderer" Hidden="true" />
+      <Field Name="triggerCollider" Hidden="true" />
+      <Field Name="directionFunnelTransform" Hidden="true" />
+      <Field Name="directionParticles" Hidden="true" />
+      <Field Name="propBlock" Hidden="true" />
+      <Field Name="prevBirdPosition" Hidden="true" />
+      <Field Name="hasPrevBirdPos" Hidden="true" />
+      <Field Name="cachedBird" Hidden="true" />
+      <Field Name="isVisible" Hidden="true" />
+      <Field Name="ColorStartGreen" Hidden="true" />
+      <Field Name="EmissionStartGreen" Hidden="true" />
+      <Field Name="ColorNextOrange" Hidden="true" />
+      <Field Name="EmissionNextOrange" Hidden="true" />
+      <Field Name="ColorFutureGray" Hidden="true" />
+      <Field Name="EmissionFutureGray" Hidden="true" />
+      <Field Name="ColorFinishGold" Hidden="true" />
+      <Field Name="EmissionFinishGold" Hidden="true" />
+      <Field Name="ColorCompleted" Hidden="true" />
+      <Field Name="IsVisible" Hidden="true" />
+      <Method Name="OnValidate" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Method Name="SetCourse" Hidden="true" />
+      <Method Name="SetVisible" Hidden="true" />
+      <Method Name="SetupComponents" Hidden="true" />
+      <Method Name="SetupDirectionFunnelParticles" Hidden="true" />
+      <Method Name="UpdateVisuals" Hidden="true" />
+      <Method Name="ResolveRoleMaterial" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="CheckPlaneCrossing" Hidden="true" />
+      <Method Name="OnTriggerEnter" Hidden="true" />
+      <Method Name="TriggerCross" Hidden="true" />
+      <Method Name="OnDrawGizmos" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Rings\FlightRing.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="CurrentRole" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="Wildwing.Rings.RingTargetArrow">
+    <Position X="14.3" Y="0.5" Width="2.4" />
+    <Members>
+      <Field Name="bird" Hidden="true" />
+      <Field Name="distanceAhead" Hidden="true" />
+      <Field Name="heightAbove" Hidden="true" />
+      <Field Name="rightOffset" Hidden="true" />
+      <Field Name="arrowColor" Hidden="true" />
+      <Field Name="arrowLength" Hidden="true" />
+      <Field Name="headLengthRatio" Hidden="true" />
+      <Field Name="headRadiusRatio" Hidden="true" />
+      <Field Name="shaftRadiusRatio" Hidden="true" />
+      <Field Name="shadowBrightness" Hidden="true" />
+      <Field Name="rotationSpeed" Hidden="true" />
+      <Field Name="visualContainer" Hidden="true" />
+      <Field Name="arrowMaterial" Hidden="true" />
+      <Field Name="shadingTexture" Hidden="true" />
+      <Field Name="arrowMesh" Hidden="true" />
+      <Field Name="currentTarget" Hidden="true" />
+      <Field Name="isRouteActive" Hidden="true" />
+      <Property Name="Instance" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="SetRouteActive" Hidden="true" />
+      <Method Name="SetVisible" Hidden="true" />
+      <Method Name="LateUpdate" Hidden="true" />
+      <Method Name="CreateVisualsIfNeeded" Hidden="true" />
+      <Method Name="BuildShadingRamp" Hidden="true" />
+      <Method Name="BuildArrowMesh" Hidden="true" />
+      <Method Name="ConeNormal" Hidden="true" />
+      <Method Name="Shade" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Rings\RingTargetArrow.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Enum Name="Wildwing.Rings.RingRole">
+    <Position X="14.3" Y="4.6" Width="2.4" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Rings\FlightRing.cs</FileName>
+    </TypeIdentifier>
+  </Enum>
+  <Enum Name="Wildwing.Rings.CourseState">
+    <Position X="14.3" Y="2.6" Width="2.4" />
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Rings\FlightRingCourse.cs</FileName>
+    </TypeIdentifier>
+  </Enum>
+  <Class Name="Wildwing.Environment.BirdNest">
+    <Position X="11.5" Y="7.4" Width="2.4" />
+    <Members>
+      <Field Name="PrefsKeyEggs" Hidden="true" />
+      <Field Name="PrefsKeyRoutePrefix" Hidden="true" />
+      <Field Name="eggObjects" Hidden="true" />
+      <Field Name="unlockedEggs" Hidden="true" />
+      <Field Name="requireUniqueRoutes" Hidden="true" />
+      <Field Name="eggSpawnParticles" Hidden="true" />
+      <Field Name="baseScales" Hidden="true" />
+      <Field Name="isInitialized" Hidden="true" />
+      <Field Name="MaxEggs" Hidden="true" />
+      <Field Name="IsNestFull" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnValidate" Hidden="true" />
+      <Method Name="InitializeNest" Hidden="true" />
+      <Method Name="CacheEggReferences" Hidden="true" />
+      <Method Name="CacheBaseScales" Hidden="true" />
+      <Method Name="EnsureSpawnParticles" Hidden="true" />
+      <Method Name="UpdateEggVisuals" Hidden="true" />
+      <Method Name="AnimateEggPopIn" Hidden="true" />
+      <Method Name="ResetAllEggs" Hidden="true" />
+      <Method Name="UnlockAllEggs" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\BirdNest.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="Wildwing.Environment.WorldBoundary">
+    <Position X="8.4" Y="7.4" Width="2.4" />
+    <Members>
+      <Field Name="center" Hidden="true" />
+      <Field Name="extentX" Hidden="true" />
+      <Field Name="extentZ" Hidden="true" />
+      <Field Name="cornerExponent" Hidden="true" />
+      <Field Name="headwindZoneWidth" Hidden="true" />
+      <Field Name="autoCenterOnTerrain" Hidden="true" />
+      <Field Name="generateCloudWall" Hidden="true" />
+      <Field Name="cloudWallColor" Hidden="true" />
+      <Field Name="cloudTopHeight" Hidden="true" />
+      <Field Name="cloudBottomHeight" Hidden="true" />
+      <Field Name="returnForce" Hidden="true" />
+      <Field Name="birdRb" Hidden="true" />
+      <Field Name="currentHeadwindFactor" Hidden="true" />
+      <Field Name="originalFogEnabled" Hidden="true" />
+      <Field Name="originalFogMode" Hidden="true" />
+      <Field Name="originalFogColor" Hidden="true" />
+      <Field Name="originalFogStart" Hidden="true" />
+      <Field Name="originalFogEnd" Hidden="true" />
+      <Method Name="CreateWorldBoundaryInScene" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Method Name="FindPlayer" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="OnDisable" Hidden="true" />
+      <Method Name="OnGUI" Hidden="true" />
+      <Method Name="RebuildCloudWall" Hidden="true" />
+      <Method Name="BuildSquircleCloudWallMesh" Hidden="true" />
+      <Method Name="OnDrawGizmos" Hidden="true" />
+      <Method Name="DrawWireSquircle" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\WorldBoundary.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="playerBird" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="Wildwing.Environment.WaterBody">
+    <Position X="14.3" Y="7.4" Width="2.4" />
+    <Members>
+      <Field Name="waterLevel" Hidden="true" />
+      <Field Name="isMainWaterNetwork" Hidden="true" />
+      <Field Name="skimSurfaceThreshold" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnDisable" Hidden="true" />
+      <Method Name="OnValidate" Hidden="true" />
+      <Method Name="IsUnderwater" Hidden="true" />
+      <Method Name="GetAltitudeAboveWater" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\Water\WaterBody.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="Wildwing.Environment.RiverSystem">
+    <Position X="17.1" Y="0.5" Width="2.4" />
+    <Members>
+      <Field Name="ConfigResourcePath" Hidden="true" />
+      <Field Name="MaskCellSize" Hidden="true" />
+      <Field Name="FarFromWater" Hidden="true" />
+      <Field Name="riversBuilt" Hidden="true" />
+      <Field Name="generationMilliseconds" Hidden="true" />
+      <Field Name="built" Hidden="true" />
+      <Field Name="originalData" Hidden="true" />
+      <Field Name="carvedData" Hidden="true" />
+      <Field Name="terrain" Hidden="true" />
+      <Field Name="edgeDistance" Hidden="true" />
+      <Field Name="maskOrigin" Hidden="true" />
+      <Field Name="ownedObjects" Hidden="true" />
+      <Field Name="sceneHooked" Hidden="true" />
+      <Method Name="Bootstrap" Hidden="true" />
+      <Method Name="EnsureBuilt" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+      <Method Name="DistanceToWater" Hidden="true" />
+      <Method Name="IsBlocked" Hidden="true" />
+      <Method Name="Build" Hidden="true" />
+      <Method Name="FindRivers" Hidden="true" />
+      <Method Name="BuildProfile" Hidden="true" />
+      <Method Name="GroundHeight" Hidden="true" />
+      <Method Name="ShapeTerrainAndMask" Hidden="true" />
+      <Method Name="BuildRiverObject" Hidden="true" />
+      <Method Name="CreateRiverMaterial" Hidden="true" />
+      <Method Name="PathLength" Hidden="true" />
+      <Method Name="GaussianSmooth" Hidden="true" />
+      <Method Name="Chaikin" Hidden="true" />
+      <Method Name="Resample" Hidden="true" />
+      <Method Name="LabelComponents" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\Water\RiverSystem.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="config" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="Wildwing.Environment.RiverConfig">
+    <Position X="17.1" Y="2.9" Width="2.4" />
+    <Members>
+      <Field Name="enabledAtRuntime" Hidden="true" />
+      <Field Name="sceneNames" Hidden="true" />
+      <Field Name="riverCount" Hidden="true" />
+      <Field Name="fallbackWaterLevel" Hidden="true" />
+      <Field Name="gridResolution" Hidden="true" />
+      <Field Name="minLakeArea" Hidden="true" />
+      <Field Name="minCatchment" Hidden="true" />
+      <Field Name="maxSourceAltitude" Hidden="true" />
+      <Field Name="maxChannelSlope" Hidden="true" />
+      <Field Name="maxCarveDepth" Hidden="true" />
+      <Field Name="riverLength" Hidden="true" />
+      <Field Name="minSeparation" Hidden="true" />
+      <Field Name="sourceWidth" Hidden="true" />
+      <Field Name="mouthWidth" Hidden="true" />
+      <Field Name="fullWidthCatchment" Hidden="true" />
+      <Field Name="sourceTaperLength" Hidden="true" />
+      <Field Name="smoothingRadius" Hidden="true" />
+      <Field Name="sampleSpacing" Hidden="true" />
+      <Field Name="carveTerrain" Hidden="true" />
+      <Field Name="surfaceBelowGround" Hidden="true" />
+      <Field Name="bedDepth" Hidden="true" />
+      <Field Name="bankWidth" Hidden="true" />
+      <Field Name="bankSlope" Hidden="true" />
+      <Field Name="vegetationClearance" Hidden="true" />
+      <Field Name="influenceRadius" Hidden="true" />
+      <Field Name="foamDistance" Hidden="true" />
+      <Field Name="depthDistance" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\Water\RiverConfig.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="Wildwing.Environment.Vegetation.VegetationSystem">
+    <Position X="17.1" Y="4.6" Width="2.4" />
+    <Members>
+      <Field Name="ConfigResourcePath" Hidden="true" />
+      <Field Name="MaxInstancesPerDraw" Hidden="true" />
+      <Field Name="visible" Hidden="true" />
+      <Field Name="treeCount" Hidden="true" />
+      <Field Name="shrubCount" Hidden="true" />
+      <Field Name="grassCount" Hidden="true" />
+      <Field Name="generationMilliseconds" Hidden="true" />
+      <Field Name="drawnNearLastFrame" Hidden="true" />
+      <Field Name="drawnFarLastFrame" Hidden="true" />
+      <Field Name="protos" Hidden="true" />
+      <Field Name="instancedMaterials" Hidden="true" />
+      <Field Name="ownedObjects" Hidden="true" />
+      <Field Name="frustumPlanes" Hidden="true" />
+      <Field Name="partScratch" Hidden="true" />
+      <Field Name="cells" Hidden="true" />
+      <Field Name="terrain" Hidden="true" />
+      <Field Name="terrainOrigin" Hidden="true" />
+      <Field Name="worldBounds" Hidden="true" />
+      <Field Name="rng" Hidden="true" />
+      <Field Name="sceneHooked" Hidden="true" />
+      <Method Name="Bootstrap" Hidden="true" />
+      <Method Name="TryCreate" Hidden="true" />
+      <Method Name="Start" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+      <Method Name="LogImpostorSource" Hidden="true" />
+      <Method Name="HideLegacyVegetation" Hidden="true" />
+      <Method Name="BuildPrototypes" Hidden="true" />
+      <Method Name="GetInstancedMaterial" Hidden="true" />
+      <Method Name="BuildFarRepresentation" Hidden="true" />
+      <Method Name="IsAlphaClipped" Hidden="true" />
+      <Field Name="CaptureTemplatePath" Hidden="true" />
+      <Field Name="captureOrientation" Hidden="true" />
+      <Field Name="captureTemplate" Hidden="true" />
+      <Field Name="captureMaterials" Hidden="true" />
+      <Method Name="CaptureImpostor" Hidden="true" />
+      <Method Name="RenderCapture" Hidden="true" />
+      <Method Name="CalibrateCapture" Hidden="true" />
+      <Method Name="GetCaptureMaterial" Hidden="true" />
+      <Method Name="FlipVertical" Hidden="true" />
+      <Method Name="Downsample2x" Hidden="true" />
+      <Method Name="CoverageOf" Hidden="true" />
+      <Method Name="ApplyFakeOcclusion" Hidden="true" />
+      <Method Name="BleedTransparentColor" Hidden="true" />
+      <Method Name="MakeImpostorMaterial" Hidden="true" />
+      <Method Name="CreateImpostorTexture" Hidden="true" />
+      <Method Name="PreserveAlphaCoverage" Hidden="true" />
+      <Method Name="AlphaCoverage" Hidden="true" />
+      <Method Name="AverageColor" Hidden="true" />
+      <Method Name="BuildTopQuad" Hidden="true" />
+      <Method Name="BuildSideQuad" Hidden="true" />
+      <Method Name="Generate" Hidden="true" />
+      <Method Name="R" Hidden="true" />
+      <Method Name="Place" Hidden="true" />
+      <Method Name="PickPrototype" Hidden="true" />
+      <Method Name="ReadMask" Hidden="true" />
+      <Method Name="SampleMask" Hidden="true" />
+      <Method Name="Render" Hidden="true" />
+      <Method Name="DrawNear" Hidden="true" />
+      <Method Name="DrawFar" Hidden="true" />
+      <Method Name="DrawChunks" Hidden="true" />
+      <Method Name="AppendAll" Hidden="true" />
+      <Method Name="Append" Hidden="true" />
+      <Method Name="EnsureCapacity" Hidden="true" />
+      <Method Name="IsIdentity" Hidden="true" />
+      <Method Name="TransformBounds" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\Vegetation\VegetationSystem.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="config" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="Wildwing.Environment.Vegetation.VegetationConfig">
+    <Position X="17.1" Y="7.0" Width="2.4" />
+    <Members>
+      <Field Name="enabledAtRuntime" Hidden="true" />
+      <Field Name="sceneNames" Hidden="true" />
+      <Field Name="legacyRootsToHide" Hidden="true" />
+      <Field Name="seed" Hidden="true" />
+      <Field Name="prototypes" Hidden="true" />
+      <Field Name="biomeMask" Hidden="true" />
+      <Field Name="maskResolution" Hidden="true" />
+      <Field Name="rockColorStart" Hidden="true" />
+      <Field Name="rockColorFull" Hidden="true" />
+      <Field Name="waterColorThreshold" Hidden="true" />
+      <Field Name="sampleSpacing" Hidden="true" />
+      <Field Name="broadleafHeight" Hidden="true" />
+      <Field Name="coniferHeight" Hidden="true" />
+      <Field Name="shrubHeight" Hidden="true" />
+      <Field Name="grassHeight" Hidden="true" />
+      <Field Name="sinkIntoGround" Hidden="true" />
+      <Field Name="fallbackWaterLevel" Hidden="true" />
+      <Field Name="shoreMargin" Hidden="true" />
+      <Field Name="treeLine" Hidden="true" />
+      <Field Name="bareLine" Hidden="true" />
+      <Field Name="mountainSlope" Hidden="true" />
+      <Field Name="bareSlope" Hidden="true" />
+      <Field Name="mountainTreeDensity" Hidden="true" />
+      <Field Name="mountainShrubDensity" Hidden="true" />
+      <Field Name="forestTreeDensity" Hidden="true" />
+      <Field Name="forestShrubDensity" Hidden="true" />
+      <Field Name="coniferStart" Hidden="true" />
+      <Field Name="coniferFull" Hidden="true" />
+      <Field Name="meadowNoiseScale" Hidden="true" />
+      <Field Name="meadowThreshold" Hidden="true" />
+      <Field Name="forestEdgeWidth" Hidden="true" />
+      <Field Name="meadowMaxSlope" Hidden="true" />
+      <Field Name="meadowMaxAltitude" Hidden="true" />
+      <Field Name="meadowTreeDensity" Hidden="true" />
+      <Field Name="meadowShrubDensity" Hidden="true" />
+      <Field Name="meadowGrassPerSample" Hidden="true" />
+      <Field Name="meadowGrassDensity" Hidden="true" />
+      <Field Name="riparianWidth" Hidden="true" />
+      <Field Name="riparianTreeDensity" Hidden="true" />
+      <Field Name="riparianShrubDensity" Hidden="true" />
+      <Field Name="cellSize" Hidden="true" />
+      <Field Name="treeNearDistance" Hidden="true" />
+      <Field Name="treeFarDistance" Hidden="true" />
+      <Field Name="shrubDistance" Hidden="true" />
+      <Field Name="grassDistance" Hidden="true" />
+      <Field Name="treeShadows" Hidden="true" />
+      <Field Name="farColorMultiplier" Hidden="true" />
+      <Field Name="impostorResolution" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Environment\Vegetation\VegetationConfig.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="VisionProcessLauncher">
+    <Position X="0.5" Y="7.4" Width="2.4" />
+    <Members>
+      <Property Name="LaunchState" Hidden="true" />
+      <Field Name="process" Hidden="true" />
+      <Field Name="output" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="Launch" Hidden="true" />
+      <Method Name="ResolvePython" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="HandleLine" Hidden="true" />
+      <Method Name="Fail" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+      <Method Name="OnApplicationQuit" Hidden="true" />
+      <Method Name="StopProcess" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\VisionProcessLauncher.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="VisionLaunchConfig">
+    <Position X="0.5" Y="10.0" Width="2.4" />
+    <Members>
+      <Field Name="launchOnPlay" Hidden="true" />
+      <Field Name="pythonExecutable" Hidden="true" />
+      <Field Name="condaEnvironment" Hidden="true" />
+      <Field Name="scriptPath" Hidden="true" />
+      <Field Name="skipSecurity" Hidden="true" />
+      <Field Name="showOpenCvWindow" Hidden="true" />
+      <Field Name="cameraIndex" Hidden="true" />
+      <Field Name="extraArguments" Hidden="true" />
+      <Field Name="waitForPlayer" Hidden="true" />
+      <Field Name="requiredDetectionTime" Hidden="true" />
+      <Field Name="allowKeyboardSkip" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\VisionLaunchConfig.cs</FileName>
+    </TypeIdentifier>
+  </Class>
+  <Class Name="VisionStartGate">
+    <Position X="3.3" Y="7.4" Width="2.4" />
+    <Members>
+      <Field Name="requiredDetectionTime" Hidden="true" />
+      <Field Name="allowKeyboardSkip" Hidden="true" />
+      <Field Name="previousTimeScale" Hidden="true" />
+      <Field Name="detectedFor" Hidden="true" />
+      <Field Name="waiting" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="Release" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+      <Method Name="OnGUI" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\VisionStartGate.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="source" />
+    </ShowAsAssociation>
+  </Class>
+  <Class Name="VisionHud">
+    <Position X="3.3" Y="10.0" Width="2.4" />
+    <Members>
+      <Field Name="HeaderSize" Hidden="true" />
+      <Field Name="videoPort" Hidden="true" />
+      <Field Name="localhostOnly" Hidden="true" />
+      <Field Name="staleAfter" Hidden="true" />
+      <Field Name="widthFraction" Hidden="true" />
+      <Field Name="minWidth" Hidden="true" />
+      <Field Name="maxWidth" Hidden="true" />
+      <Field Name="margin" Hidden="true" />
+      <Field Name="showWhenDisconnected" Hidden="true" />
+      <Field Name="videoLock" Hidden="true" />
+      <Field Name="pendingJpeg" Hidden="true" />
+      <Field Name="lastVideoSeq" Hidden="true" />
+      <Field Name="lastVideoTicks" Hidden="true" />
+      <Field Name="clock" Hidden="true" />
+      <Field Name="udp" Hidden="true" />
+      <Field Name="receiveThread" Hidden="true" />
+      <Field Name="videoTexture" Hidden="true" />
+      <Field Name="videoAspect" Hidden="true" />
+      <Field Name="stylesForSize" Hidden="true" />
+      <Method Name="Awake" Hidden="true" />
+      <Method Name="OnEnable" Hidden="true" />
+      <Method Name="OnDisable" Hidden="true" />
+      <Method Name="OnDestroy" Hidden="true" />
+      <Method Name="Update" Hidden="true" />
+      <Method Name="StartListening" Hidden="true" />
+      <Method Name="StopListening" Hidden="true" />
+      <Method Name="ReceiveLoop" Hidden="true" />
+      <Method Name="VideoFresh" Hidden="true" />
+      <Method Name="CurrentAction" Hidden="true" />
+      <Method Name="EnsureStyles" Hidden="true" />
+      <Method Name="FillRect" Hidden="true" />
+      <Method Name="Outline" Hidden="true" />
+      <Method Name="OnGUI" Hidden="true" />
+    </Members>
+    <TypeIdentifier>
+      <HashCode>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</HashCode>
+      <FileName>Assets\Scripts\Bird\Input\VisionHud.cs</FileName>
+    </TypeIdentifier>
+    <ShowAsAssociation>
+      <Field Name="source" />
+    </ShowAsAssociation>
+  </Class>
+  <Font Name="Segoe UI" Size="9" />
+</ClassDiagram>

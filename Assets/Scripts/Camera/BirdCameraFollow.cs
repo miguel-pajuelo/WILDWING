@@ -118,6 +118,68 @@ public class BirdCameraFollow : MonoBehaviour
     [Tooltip("Velocidad de recentrado.")]
     [SerializeField] private float recenterSpeed = 3.5f;
 
+    [Header("Recentrado del visor VR (iVRy / SteamVR) con la tecla R")]
+    [Tooltip("Al pulsar R (o al conectar el visor) la dirección a la que miras pasa a ser 'al frente'. " +
+             "OpenXR no deja recentrar desde la app, así que se hace por software.")]
+    [SerializeField] private bool recenterXRPitchToo = false;
+
+    [Tooltip("Seguir renderizando aunque la ventana de Unity pierda el foco (p. ej. al abrirse la ventana de la cámara " +
+             "de detección o al tocar SteamVR). Si no, SteamVR deja de recibir imágenes y muestra el nombre de la app en grande.")]
+    [SerializeField] private bool keepRunningInBackground = true;
+
+    [Tooltip("La tecla R recentra aunque la ventana de Unity no tenga el foco (Windows).")]
+    [SerializeField] private bool recenterKeyWorksInBackground = true;
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct ProcessPowerThrottlingState { public uint Version, ControlMask, StateMask; }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(IntPtr process, int infoClass,
+                                                     ref ProcessPowerThrottlingState info, int size);
+
+    /// <summary>
+    /// Con el visor puesto la ventana de Unity suele estar en 2º plano y Windows 11 la mete en "modo eficiencia"
+    /// (núcleos lentos, menos frecuencia): bajan los FPS y SteamVR/iVRy bajan la calidad de imagen.
+    /// Esto la saca de ese modo mientras el juego está en marcha.
+    /// </summary>
+    private static bool DisableWindowsEfficiencyMode()
+    {
+        try
+        {
+            var state = new ProcessPowerThrottlingState { Version = 1, ControlMask = 0x1, StateMask = 0 };
+            return SetProcessInformation(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, ref state,
+                                         System.Runtime.InteropServices.Marshal.SizeOf(typeof(ProcessPowerThrottlingState)));
+        }
+        catch (Exception) { return false; } // Windows antiguo sin esta API
+    }
+    private const int VirtualKeyR = 0x52;
+#endif
+    private bool backgroundRWasDown;
+
+    /// <summary>
+    /// R pulsada con la ventana de Unity SIN foco (el Input System solo recibe teclado con foco).
+    /// Con foco devuelve false: ese caso lo gestiona el Input System normal.
+    /// </summary>
+    private bool BackgroundRecenterKeyPressed()
+    {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (!recenterKeyWorksInBackground) return false;
+        bool down = (GetAsyncKeyState(VirtualKeyR) & 0x8000) != 0;
+        bool pressed = down && !backgroundRWasDown && !Application.isFocused;
+        backgroundRWasDown = down;
+        return pressed;
+#else
+        return false;
+#endif
+    }
+
     [Header("Head Tracking Móvil en 2º Plano (HyperIMU UDP)")]
     [Tooltip("Escucha paquetes UDP de la app HyperIMU del móvil para mover la cabeza en tiempo real mientras el móvil está en las gafas.")]
     [SerializeField] private bool enableHyperIMU = true;
@@ -158,6 +220,8 @@ public class BirdCameraFollow : MonoBehaviour
     [SerializeField] private float fovSmoothing = 4f;
 
     public bool IsIVRyActive => isIVRyActive;
+    /// <summary>Cámara que se renderiza en el visor (la usa VisionHud para colgar su panel 3D en modo VR).</summary>
+    public Camera ViewCamera => cam;
     public bool IsSideBySideVR => sideBySideVR;
     public bool IsFirstPersonMode => firstPersonMode;
     public float IPD => ipd;
@@ -198,6 +262,12 @@ public class BirdCameraFollow : MonoBehaviour
     private readonly object hyperImuLock = new object();
     private bool hasTareOrigin = false;
     private float tareAzimuth = 0f;
+
+    // Tara del visor XR (iVRy / SteamVR): rotación de la cabeza que se considera "al frente"
+    private Quaternion xrTare = Quaternion.identity;
+    private bool hasXRTare = false;
+    private bool xrRecenterRequested = false;
+    private float defaultDistance = -1f;
     private float tarePitch = 0f;
     private int hyperImuPacketCount = 0;
     private float nextHyperImuLogTime = 0f;
@@ -207,6 +277,19 @@ public class BirdCameraFollow : MonoBehaviour
     {
         Instance = this;
         cam = GetComponent<Camera>();
+        defaultDistance = distance; // la tecla R vuelve a esta distancia
+
+        // Sin esto, al perder el foco la ventana (cámara de detección, SteamVR...) Unity deja de renderizar
+        // y SteamVR muestra en el visor la pantalla de carga con "Bird SImulation" en grande.
+        if (keepRunningInBackground)
+        {
+            Application.runInBackground = true;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            // Renderizar en 2º plano no sirve si Windows frena el proceso: quitar el modo eficiencia.
+            if (DisableWindowsEfficiencyMode())
+                Debug.Log("[BirdCameraFollow] Unity fuera del modo eficiencia de Windows (rinde igual en 2º plano / con el visor).");
+#endif
+        }
 
         distance = 6f; // siempre arranca a 6 m detrás del pájaro (ignora el valor serializado)
         Debug.Log("[BirdCameraFollow] distance forzada a 6 m");
@@ -577,6 +660,18 @@ public class BirdCameraFollow : MonoBehaviour
     [ContextMenu("Recenter Head View")]
     public void RecenterHeadView()
     {
+        // Visor XR (iVRy / SteamVR): la próxima lectura de la cabeza se toma como nueva "tara" (al frente).
+        xrRecenterRequested = true;
+
+        // Reiniciar también la posición de la cámara: detrás del pájaro y a la distancia inicial.
+        if (defaultDistance > 0f) distance = defaultDistance;
+        currentYaw = TargetYaw();
+        currentHeight = height;
+        currentLookUp = 0f;
+        heightVelocity = lookUpVelocity = 0f;
+        collisionDistanceFactor = 1f;
+        collisionFactorVelocity = 0f;
+
         hasTareOrigin = false;
         targetLookYaw = 0f;
         targetLookPitch = 0f;
@@ -738,6 +833,12 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void Update()
     {
+        // R funciona también sin foco en la ventana de Unity (p. ej. con la ventana de la cámara delante)
+        if (BackgroundRecenterKeyPressed())
+        {
+            RecenterHeadView();
+        }
+
         Keyboard kb = Keyboard.current;
         if (kb != null)
         {
@@ -825,6 +926,20 @@ public class BirdCameraFollow : MonoBehaviour
         if ((isIVRyActive || IsXRHmdConnected()) && TryGetXRHeadRotation(out Quaternion xrHeadRot))
         {
             if (!isIVRyActive) isIVRyActive = true;
+
+            // Tara por software: al conectar el visor y cada vez que se pulsa R, la orientación actual
+            // de la cabeza pasa a ser "al frente" (solo el giro horizontal, salvo recenterXRPitchToo).
+            if (!hasXRTare || xrRecenterRequested)
+            {
+                xrTare = recenterXRPitchToo
+                    ? xrHeadRot
+                    : Quaternion.Euler(0f, xrHeadRot.eulerAngles.y, 0f);
+                hasXRTare = true;
+                xrRecenterRequested = false;
+                Debug.Log("<color=#00FF88><b>[BirdCameraFollow] Visor VR recentrado: la dirección actual es ahora 'al frente'.</b></color>");
+            }
+            xrHeadRot = Quaternion.Inverse(xrTare) * xrHeadRot;
+
             Vector3 euler = xrHeadRot.eulerAngles;
             lookPitch = NormalizeAngle(euler.x);
             lookYaw = NormalizeAngle(euler.y);

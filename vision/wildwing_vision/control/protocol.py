@@ -43,6 +43,7 @@ AXIS_RANGES = {
 
 NO_AIM = -1.0
 MIN_FLAP_POWER = 0.01
+MAX_FPS = 1000.0
 
 # Estado del sistema de seguridad (clave de 4 patrones) que se manda a Unity mientras no se ha superado.
 SECURITY_STATES = ("CALIB", "LOCKED", "HOLDING", "DENIED", "GRANTED")
@@ -84,6 +85,7 @@ class ControlPacket:
     gesture: str = "NONE"
     flap_power: float = 1.0           # (0, 1] fuerza del último aletazo
     flap_aim: float = NO_AIM          # 0 recto .. 1 vertical; NO_AIM (-1) = dirección por defecto
+    fps: float = 0.0                  # fotogramas por segundo que procesa la visión; 0 = desconocido
     security: Optional[SecurityStatus] = None   # None = el emisor no usa la clave (--skip-security)
 
 
@@ -109,6 +111,15 @@ def _clamp_aim(value: Optional[float]) -> float:
     if not math.isfinite(value) or value < 0.0:
         return NO_AIM
     return round(min(1.0, value), 3)
+
+
+def _clamp_fps(value: Optional[float]) -> float:
+    if value is None:
+        return 0.0
+    value = float(value)
+    if not math.isfinite(value) or value < 0.0:
+        return 0.0
+    return round(min(MAX_FPS, value), 1)
 
 
 def is_newer_seq(seq: int, last_seq: int) -> bool:
@@ -138,6 +149,7 @@ def encode_packet(packet: ControlPacket) -> bytes:
         "gesture": packet.gesture if tracking else "NONE",
         "flap_power": _clamp_power(packet.flap_power),
         "flap_aim": _clamp_aim(packet.flap_aim) if tracking else NO_AIM,
+        "fps": _clamp_fps(packet.fps),
     }
     if packet.security is not None:
         sec = packet.security
@@ -200,6 +212,7 @@ def decode_packet(data: bytes) -> ControlPacket:
     flap_aim = _clamp_aim(_require_number(message, "flap_aim")) if "flap_aim" in message else NO_AIM
     if not tracking:
         flap_aim = NO_AIM
+    fps = _clamp_fps(_require_number(message, "fps")) if "fps" in message else 0.0
 
     security = None
     if "sec" in message:
@@ -224,6 +237,7 @@ def decode_packet(data: bytes) -> ControlPacket:
         gesture=gesture,
         flap_power=flap_power,
         flap_aim=flap_aim,
+        fps=fps,
         security=security,
         **axes,
     )
@@ -249,7 +263,7 @@ class ControlPacketStream:
 
     def next_packet(self, forward: float = 0.0, turn: float = 0.0, dive: float = 0.0, brake: float = 0.0,
                     tracking: bool = True, gesture: str = "NONE", t: Optional[float] = None,
-                    flap_aim: Optional[float] = None,
+                    flap_aim: Optional[float] = None, fps: Optional[float] = None,
                     security: Optional[SecurityStatus] = None) -> ControlPacket:
         packet = ControlPacket(
             sid=self.sid,
@@ -261,6 +275,7 @@ class ControlPacketStream:
             gesture=gesture,
             flap_power=self.flap_power,
             flap_aim=_clamp_aim(flap_aim),
+            fps=_clamp_fps(fps),
             security=security,
         )
         self._seq = (self._seq + 1) % U32

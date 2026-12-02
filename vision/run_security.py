@@ -51,7 +51,11 @@ def open_camera(index: int, width: int = config.FRAME_WIDTH, height: int = confi
 
         actual_w = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
         actual_h = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        print(f"[Cámara] Dispositivo {index} activo y verificado: {int(actual_w)}x{int(actual_h)} px")
+        actual_fps = cap.get(cv2.CAP_PROP_FPS)
+        fourcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+        fourcc_txt = "".join(chr((fourcc >> 8 * i) & 0xFF) for i in range(4)) if fourcc > 0 else "?"
+        print(f"[Cámara] Dispositivo {index} activo y verificado: {int(actual_w)}x{int(actual_h)} px, "
+              f"{actual_fps:.0f} FPS, formato {fourcc_txt}")
         return cap
 
     return None

@@ -18,7 +18,7 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 ## Mensaje
 
 ```json
-{"v":1,"sid":48213,"seq":812,"t":27.153,"tracking":true,"forward":1.0,"turn":-0.42,"dive":0.0,"brake":0.0,"flaps":17,"gesture":"TURN","flap_power":0.8,"flap_aim":0.5}
+{"v":1,"sid":48213,"seq":812,"t":27.153,"tracking":true,"forward":1.0,"turn":-0.42,"dive":0.0,"brake":0.0,"flaps":17,"gesture":"TURN","flap_power":0.8,"flap_aim":0.5,"fps":29.7}
 ```
 
 | Campo | Tipo | Rango | Significado |
@@ -36,6 +36,7 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 | `gesture` | string | ver abajo | Gesto dominante, solo informativo (HUD/depuración). Unity no lo usa para volar. |
 | `flap_power` | float | 0.01 … 1 | *Opcional* (si falta, 1). Fuerza del último aletazo: amplitud del arco de los brazos. Teclado/ratón = siempre 1. |
 | `flap_aim` | float | −1 ó 0 … 1 | *Opcional* (si falta, −1). Dirección del aletazo según la postura de las manos: 0 recto (todo avance), 0.5 diagonal (normal), 1 vertical (todo subida). −1 = no se ven las manos → aletazo normal. |
+| `fps` | float | 0 … 1000 | *Opcional* (si falta, 0 = desconocido). Fotogramas por segundo que está procesando la visión; Unity los muestra encima del recuadro de la cámara. No afecta al control. |
 
 | `sec` | string | ver abajo | *Opcional*. Estado de la clave gestual (sistema de seguridad). Si falta, el emisor no usa clave (`--skip-security`). |
 | `sec_n` | int | 0 … `sec_len` | Con `sec`: dígitos de la clave ya introducidos. |

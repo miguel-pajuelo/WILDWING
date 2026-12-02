@@ -82,7 +82,11 @@ class PoseTracker:
     """Envoltorio de MediaPipe Pose (modo vídeo: sigue a la persona entre fotogramas)."""
 
     def __init__(self, model_complexity: int = 0, min_detection_confidence: float = 0.6,
-                 min_tracking_confidence: float = 0.5):
+                 min_tracking_confidence: float = 0.5, max_input_width: int = 640):
+        # MediaPipe reduce la imagen a 256 px por dentro: darle 1280x720 solo gasta CPU en la conversión
+        # y el escalado. Con una copia a 640 px de ancho va ~2x más rápido y la precisión es la misma.
+        # Los puntos se siguen devolviendo en píxeles del fotograma ORIGINAL (las coordenadas son normalizadas).
+        self.max_input_width = max_input_width
         if not MEDIAPIPE_POSE_AVAILABLE:
             raise RuntimeError("MediaPipe Pose no está disponible. Instala: pip install mediapipe==0.10.14")
         self._pose = mp_pose.Pose(
@@ -96,7 +100,11 @@ class PoseTracker:
 
     def process(self, frame_bgr: np.ndarray) -> PoseFrame:
         height, width = frame_bgr.shape[:2]
-        rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        small = frame_bgr
+        if self.max_input_width and width > self.max_input_width:
+            new_h = max(1, int(round(height * self.max_input_width / width)))
+            small = cv2.resize(frame_bgr, (self.max_input_width, new_h), interpolation=cv2.INTER_AREA)
+        rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
         result = self._pose.process(rgb)
         if result.pose_landmarks is None:

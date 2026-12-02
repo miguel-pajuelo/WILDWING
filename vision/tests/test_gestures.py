@@ -168,6 +168,20 @@ class PoseGestureTests(unittest.TestCase):
         self.assertGreater(out.dive, 0.9)
         self.assertLess(out.forward, 0.05)
 
+    def test_dive_can_turn_both_ways(self):
+        _, level = Rig().hold((-0.4, -1.0), (0.4, -1.0), 1.0)
+        self.assertAlmostEqual(level.turn, 0.0, places=2)
+        _, one = Rig().hold((-0.4, -0.5), (0.4, -1.1), 1.0)
+        _, other = Rig().hold((-0.4, -1.1), (0.4, -0.5), 1.0)
+        for out in (one, other):
+            self.assertEqual(out.gesture, "DIVE")
+            self.assertGreater(out.dive, 0.9)
+            self.assertGreater(abs(out.turn), 0.9)
+        self.assertLess(one.turn * other.turn, 0.0)  # sentidos opuestos
+        # mismo sentido que el giro normal con los brazos abiertos
+        _, flight = Rig().hold((-2.0, 0.3), (2.0, -0.3), 1.0)
+        self.assertGreater(flight.turn * one.turn, 0.0)
+
     def test_brake_with_hands_up_in_front(self):
         _, out = Rig().hold((-0.6, 0.9), (0.6, 0.9), 1.0)
         self.assertEqual(out.gesture, "BRAKE")

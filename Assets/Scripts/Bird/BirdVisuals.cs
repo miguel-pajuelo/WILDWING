@@ -201,7 +201,7 @@ public class BirdVisuals : MonoBehaviour
         burstCycleTimer -= dt;
         if (burstCycleTimer > 0f) return;
 
-        controller.AddLift(glideFlapLift, burstCycleDuration);
+        // Aleteos sueltos al planear: solo decorativos, ya no empujan ni hacen subir al pájaro.
         burstCyclesLeft--;
         burstCycleTimer = burstCycleDuration;
     }

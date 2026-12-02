@@ -32,6 +32,7 @@ from wildwing_vision.control.protocol import DEFAULT_HOST, DEFAULT_PORT
 from wildwing_vision.control.stdin_commands import StdinCommandReader
 from wildwing_vision.control.udp_sender import UdpControlSender
 from wildwing_vision.control.video_sender import DEFAULT_VIDEO_PORT, VideoPreviewSender
+from wildwing_vision.control.win_perf import boost_process
 from wildwing_vision.security.hud_renderer import SecurityHudRenderer
 from wildwing_vision.security.session import SecuritySession
 
@@ -47,6 +48,11 @@ def main() -> int:
     parser.add_argument("--model", type=int, default=0, choices=(0, 1, 2),
                         help="complejidad de MediaPipe Pose: 0 = rápido, 2 = preciso")
     parser.add_argument("--skip-security", action="store_true", help="saltar la clave gestual")
+    parser.add_argument("--video-fps", type=float, default=12.0,
+                        help="FPS máximos de la vista previa enviada a Unity (cada imagen se decodifica en el hilo "
+                             "principal de Unity: más FPS = más carga para el juego y el visor VR)")
+    parser.add_argument("--high-priority", action="store_true",
+                        help="subir la prioridad de este proceso (puede restar FPS al juego)")
     parser.add_argument("--video-port", type=int, default=DEFAULT_VIDEO_PORT,
                         help="puerto de la vista previa de la cámara en Unity (0 = no enviar)")
     parser.add_argument("--no-window", action="store_true",
@@ -59,6 +65,11 @@ def main() -> int:
     args = parser.parse_args()
     watchdog = ParentWatchdog(args.parent_pid) if args.parent_pid > 0 else None
     commands = StdinCommandReader() if args.stdin_commands else None
+
+    # Unity nos lanza sin ventana y en 2º plano: evitar que Windows lo frene (modo eficiencia)
+    tweaks = boost_process(raise_priority=args.high_priority)
+    if tweaks:
+        print(f"[Control] Rendimiento Windows: {', '.join(tweaks)}.")
 
     if not MEDIAPIPE_POSE_AVAILABLE:
         print("[ERROR] MediaPipe Pose no está disponible: pip install mediapipe==0.10.14 (Python 3.8-3.12)")
@@ -74,7 +85,7 @@ def main() -> int:
     extractor = ArmFeatureExtractor()
     classifier = GestureClassifier()
     sender = UdpControlSender(args.host, args.port)
-    video = VideoPreviewSender(args.host, args.video_port) if args.video_port > 0 else None
+    video = VideoPreviewSender(args.host, args.video_port, max_fps=args.video_fps) if args.video_port > 0 else None
     control_hud = ControlHudRenderer()
 
     security = security_hud = None
@@ -94,8 +105,20 @@ def main() -> int:
           f"{'Introduce la clave para empezar.' if secure_mode else 'Control activo.'}")
 
     fps, last_loop, frame_id = 0.0, time.monotonic(), -1
+    stats_t0, stats_loops, stats_first_id = time.monotonic(), 0, None
     try:
         while True:
+            # Cada 5 s: FPS reales de la cámara y del procesado (salen en la Console de Unity como [Visión])
+            stats_now = time.monotonic()
+            if stats_now - stats_t0 >= 5.0:
+                span = stats_now - stats_t0
+                cam_fps = (frame_id - stats_first_id) / span if stats_first_id is not None and frame_id >= 0 else 0.0
+                print(f"[Control] Rendimiento: cámara {cam_fps:.1f} FPS, procesado {stats_loops / span:.1f} FPS")
+                stats_t0, stats_loops, stats_first_id = stats_now, 0, (frame_id if frame_id >= 0 else None)
+            stats_loops += 1
+            if stats_first_id is None and frame_id >= 0:
+                stats_first_id = frame_id
+
             if watchdog and not watchdog.alive(time.monotonic()):
                 print("[Control] Unity se ha cerrado: fin.")
                 break
@@ -119,8 +142,8 @@ def main() -> int:
                 view = security.process(frame, now)
                 # Unity mantiene el juego en pausa con el panel de seguridad hasta recibir GRANTED.
                 sender.set_security(security.status())
-                sender.send_locked(captured_at)
-                # El panel solo se dibuja si alguien lo va a ver (la vista previa tiene un límite de FPS)
+                sender.send_locked(captured_at, fps=fps)
+                # El panel solo se dibuja si alguien lo va a ver (la vista previa sale a --video-fps)
                 if not args.no_window or (video and video.due(now)):
                     output_frame = security_hud.draw(frame, view, fps)
                     if video:
@@ -136,11 +159,12 @@ def main() -> int:
                 pose = tracker.process(frame)
                 features = extractor.update(pose.points, pose.visibility, captured_at)
                 output = classifier.update(features, captured_at)
-                sender.send(output, captured_at)
+                sender.send(output, captured_at, fps=fps)
                 control_hud.draw_overlay(frame, pose, features, output)
                 if video:
                     video.send(frame, now)   # vista previa para Unity: imagen + esqueleto, sin el panel
                 if not args.no_window:
+                    # sin ventana de OpenCV no se dibuja su panel (~12 ms por fotograma a 720p)
                     output_frame = control_hud.draw_panel(frame, features, output, fps, sender.flaps, sender.address)
 
             # Teclas: las que reenvía Unity por stdin y, si hay ventana de OpenCV, las de esa ventana.

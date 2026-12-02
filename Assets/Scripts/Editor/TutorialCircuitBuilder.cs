@@ -7,7 +7,7 @@ using Wildwing.Rings;
 namespace Wildwing.Editor
 {
     /// <summary>
-    /// Genera el "Circuito Tutorial" de la isla: una vuelta completa (~5,4 km, 21 aros) que enseña,
+    /// Genera el "Circuito Tutorial" de la isla: un recorrido de ~4,5 km y 16 aros que enseña,
     /// por fases, a volar recto, aletear para subir, planear, caer en picado y girar.
     ///
     /// Trazado (sentido horario visto desde arriba, empezando junto al nido):
@@ -18,15 +18,14 @@ namespace Wildwing.Editor
     ///   6     Gran picado por la ladera este (-> 390 m).
     ///   7-9   Giro largo a la derecha por la costa este, subiendo (-> 430 m).
     ///   10-11 Planeo y picado hacia el valle del sur (-> 320 m).
-    ///   12-15 Vuelo RASANTE (30-50 m sobre el suelo) por el suroeste y el valle llano del oeste:
-    ///         al ir pegados al suelo, desde la salida quedan bajo el horizonte y no confunden.
-    ///   16-20 Giro a la derecha hacia el macizo central y subida aleteando a tope (29-36°)
-    ///         hasta la cumbre norte (573 m), donde está la meta (615 m).
+    ///   12-15 Vuelo RASANTE (30-50 m sobre el suelo) entre los árboles del suroeste y del valle llano
+    ///         del oeste: al ir pegados al suelo, desde la salida quedan bajo el horizonte y no confunden.
+    ///         La meta es el último aro rasante, en el valle (176 m).
     ///
     /// Restricciones con las que se ha validado contra el heightmap real (2000 x 700 x 2000 m):
-    ///   • ~300 m entre aros (150-180 m en la subida final, que se vuela más despacio).
+    ///   • ~300 m entre aros.
     ///   • Al cruzar un aro, el siguiente queda dentro del campo de visión: giro ≤ ~38°;
-    ///     pendientes entre -20° y +16°, salvo la subida final a la cumbre (hasta 36°).
+    ///     pendientes entre -20° y +16°.
     ///   • Línea recta entre aros con ≥ 22 m de holgura sobre el terreno (el siguiente aro no queda tapado).
     ///   • Todo el recorrido dentro del límite del mundo, fuera de la zona de viento en contra.
     /// </summary>
@@ -39,7 +38,7 @@ namespace Wildwing.Editor
         private const string LegacyCourseName = "Ruta 1"; // ruta de prueba original de 4 aros
 
         /// <summary>Súbelo cada vez que cambie el Layout: el Editor regenera solo las rutas tutoriales antiguas.</summary>
-        public const int LayoutVersion = 3;
+        public const int LayoutVersion = 4;
 
         private const string HintRecto = "Vuela recto sin pulsar nada: el pájaro aletea solo a velocidad de crucero.";
         private const string HintAletea = "Está más alto: ALETEA (Espacio) varias veces seguidas para subir.";
@@ -53,11 +52,7 @@ namespace Wildwing.Editor
         private const string HintGiraDerSube = "Gira a la derecha (D) y aletea (Espacio) para subir un poco.";
         private const string HintRasanteBaja = "Vuelo RASANTE: baja (Shift un momento) y vuela pegado al suelo.";
         private const string HintRasante = "Mantente pegado al suelo: planea (W) sin subir y gira a la derecha (D).";
-        private const string HintRasanteLago = "¡Rasante por el valle! Baja un poco más, sin tocar el suelo.";
-        private const string HintGiraMontana = "GIRA A LA DERECHA (D) hacia la montaña y empieza a aletear.";
-        private const string HintAleteaTope = "¡Sube la montaña! ALETEA A TOPE: pulsa Espacio sin parar.";
-        private const string HintAleteaTopeSigue = "¡No pares de aletear (Espacio) hasta la cumbre!";
-        private const string HintCumbre = "¡La cumbre! Último aro: crúzalo para completar el circuito.";
+        private const string HintMetaValle = "¡Meta en el valle! Último aro: crúzalo rasante entre los árboles para completar el circuito.";
 
         private struct Waypoint
         {
@@ -90,12 +85,7 @@ namespace Wildwing.Editor
             new Waypoint("Ring_12_Rasante",      1030f, 283f,  420f, HintRasanteBaja),
             new Waypoint("Ring_13_Rasante",       760f, 293f,  500f, HintRasante),
             new Waypoint("Ring_14_Rasante",       590f, 239f,  735f, HintRasante),
-            new Waypoint("Ring_15_RasanteLago",   565f, 176f,  990f, HintRasanteLago),
-            new Waypoint("Ring_16_GiraMontana",   641f, 220f, 1153f, HintGiraMontana),
-            new Waypoint("Ring_17_AleteaTope",    788f, 320f, 1256f, HintAleteaTope),
-            new Waypoint("Ring_18_AleteaTope",    967f, 450f, 1272f, HintAleteaTopeSigue),
-            new Waypoint("Ring_19_AleteaTope",   1110f, 540f, 1255f, HintAleteaTopeSigue),
-            new Waypoint("Ring_20_Cumbre",       1255f, 615f, 1250f, HintCumbre),
+            new Waypoint("Ring_15_MetaValle",     565f, 176f,  990f, HintMetaValle),
         };
 
         /// <summary>
@@ -124,7 +114,7 @@ namespace Wildwing.Editor
 
                 Build(course);
                 Debug.Log($"[TutorialCircuitBuilder] '{course.name}' actualizada al circuito tutorial v{LayoutVersion} " +
-                          $"({Layout.Length} aros, rasante + subida final a la cumbre). Guarda la escena (Ctrl+S) para conservarla.", course);
+                          $"({Layout.Length} aros, final rasante en el valle). Guarda la escena (Ctrl+S) para conservarla.", course);
             }
         }
 

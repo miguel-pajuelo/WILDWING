@@ -46,20 +46,21 @@ class UdpControlSender:
     def set_security(self, status: Optional[SecurityStatus]) -> None:
         self.security = status
 
-    def send(self, output: ControlOutput, capture_time: Optional[float] = None) -> None:
-        """Manda un paquete. Si no hay nadie escuchando (Unity cerrado) no pasa nada."""
+    def send(self, output: ControlOutput, capture_time: Optional[float] = None, fps: Optional[float] = None) -> None:
+        """Manda un paquete (fps = fotogramas por segundo de la visión, para el HUD de Unity).
+        Si no hay nadie escuchando (Unity cerrado) no pasa nada."""
         if output.flap:
             self.stream.register_flap(strength=output.flap_strength)
         packet = self.stream.next_packet(
             forward=output.forward, turn=output.turn, dive=output.dive, brake=output.brake,
-            tracking=output.tracking, gesture=output.gesture, t=capture_time, flap_aim=output.flap_aim,
+            tracking=output.tracking, gesture=output.gesture, t=capture_time, flap_aim=output.flap_aim, fps=fps,
             security=self.security,
         )
         self._send(packet)
 
-    def send_locked(self, capture_time: Optional[float] = None) -> None:
+    def send_locked(self, capture_time: Optional[float] = None, fps: Optional[float] = None) -> None:
         """Paquete sin control (tracking false) mientras se introduce la clave: Unity solo lee el estado."""
-        self._send(self.stream.next_packet(tracking=False, t=capture_time, security=self.security))
+        self._send(self.stream.next_packet(tracking=False, t=capture_time, fps=fps, security=self.security))
 
     def _send(self, packet) -> None:
         try:

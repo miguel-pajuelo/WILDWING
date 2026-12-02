@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
 using Debug = UnityEngine.Debug;
 
 /// <summary>
@@ -36,6 +38,17 @@ public class VisionHud : MonoBehaviour
     [Tooltip("Mostrar el recuadro aunque run_control.py no esté enviando nada.")]
     [SerializeField] private bool showWhenDisconnected = true;
 
+    [Header("Panel dentro del visor VR (iVRy / SteamVR / OpenXR)")]
+    [Tooltip("OnGUI no llega al visor VR: con iVRy/SteamVR activo se muestra además un panel 3D delante de la cámara " +
+             "con la imagen de la detección del cuerpo y la acción actual.")]
+    [SerializeField] private bool showInXRHeadset = true;
+    [Tooltip("Posición del panel respecto a la cabeza (m): X derecha, Y arriba, Z delante.")]
+    [SerializeField] private Vector3 xrPanelOffset = new Vector3(0.30f, -0.20f, 1.0f);
+    [Tooltip("Anchura del panel en el visor (m) a la distancia indicada.")]
+    [Range(0.1f, 0.8f)] [SerializeField] private float xrPanelWidth = 0.30f;
+    [Tooltip("Giro del panel hacia el centro de la vista (grados), para leerlo de frente.")]
+    [Range(0f, 40f)] [SerializeField] private float xrPanelInwardAngle = 15f;
+
     private UdpBirdInputSource source;
 
     // Recepción de vídeo (hilo aparte)
@@ -53,6 +66,18 @@ public class VisionHud : MonoBehaviour
 
     private GUIStyle titleStyle, subtitleStyle, placeholderStyle;
     private int stylesForSize = -1;
+    private GUIStyle fpsStyle;
+    private float gameFps;   // FPS del juego, suavizados (tiempo real: también con el juego en pausa)
+
+    // Panel 3D para el visor VR (Canvas en espacio de mundo colgado de la cámara)
+    private const float XRPanelPixelWidth = 400f;   // unidades de UI; se escala a xrPanelWidth metros
+    private GameObject xrPanel;
+    private RectTransform xrVideoRect, xrActionRect;
+    private RawImage xrVideo;
+    private Image xrVideoFrame, xrActionBackground;
+    private Text xrActionText, xrPlaceholderText;
+    private Material xrOverlayMaterial;
+    private bool newVideoFrame;
 
     private void Awake()
     {
@@ -68,10 +93,158 @@ public class VisionHud : MonoBehaviour
     private void OnDestroy()
     {
         if (videoTexture != null) Destroy(videoTexture);
+        if (xrPanel != null) Destroy(xrPanel);
+        if (xrOverlayMaterial != null) Destroy(xrOverlayMaterial);
+    }
+
+    // ------------------------------------------------------------------ Panel VR (iVRy / SteamVR)
+
+    private void LateUpdate()
+    {
+        BirdCameraFollow follow = BirdCameraFollow.Instance;
+        bool xrActive = showInXRHeadset && follow != null && follow.IsIVRyActive && follow.ViewCamera != null
+                        && source != null;
+
+        if (!xrActive)
+        {
+            if (xrPanel != null && xrPanel.activeSelf) xrPanel.SetActive(false);
+            return;
+        }
+
+        EnsureXRPanel(follow.ViewCamera);
+        if (!xrPanel.activeSelf) xrPanel.SetActive(true);
+
+        // Colocación respecto a la cabeza (el panel es hijo de la cámara: se mueve con ella)
+        Transform t = xrPanel.transform;
+        t.localPosition = xrPanelOffset;
+        float inward = Mathf.Sign(xrPanelOffset.x) * xrPanelInwardAngle;
+        t.localRotation = Quaternion.Euler(0f, inward, 0f);
+        float scale = xrPanelWidth / XRPanelPixelWidth;
+        t.localScale = new Vector3(scale, scale, scale);
+
+        // Contenido: misma información que el recuadro de pantalla
+        bool videoFresh = VideoFresh();
+        bool controlFresh = source.IsReceiving;
+        ActionInfo action = CurrentAction(videoFresh, controlFresh);
+
+        float videoH = XRPanelPixelWidth / Mathf.Max(0.1f, videoAspect);
+        xrVideoRect.sizeDelta = new Vector2(XRPanelPixelWidth, videoH);
+        if (xrVideo.texture != videoTexture) xrVideo.texture = videoTexture;
+        if (xrVideo.enabled != videoFresh) xrVideo.enabled = videoFresh;
+        if (newVideoFrame)
+        {
+            xrVideo.SetMaterialDirty(); // LoadImage puede recrear la textura en GPU: solo con imagen nueva
+            newVideoFrame = false;
+        }
+        xrPlaceholderText.enabled = !videoFresh;
+        xrPlaceholderText.text = controlFresh ? "Sin vídeo" : "Cámara desconectada";
+        xrVideoFrame.color = action.color;
+
+        float actionH = XRPanelPixelWidth * 0.16f;
+        xrActionRect.anchoredPosition = new Vector2(0f, -videoH - 6f);
+        xrActionRect.sizeDelta = new Vector2(XRPanelPixelWidth, actionH);
+        xrActionBackground.color = new Color(action.color.r * 0.35f, action.color.g * 0.35f, action.color.b * 0.35f, 0.85f);
+        xrActionText.text = action.title;
+    }
+
+    /// <summary>
+    /// Crea (una vez) el panel 3D: un Canvas en espacio de mundo hijo de la cámara del visor.
+    /// Se usa UI de Unity porque OnGUI no se renderiza en el visor y porque sus shaders funcionan
+    /// en estéreo single-pass instanced (OpenXR). Se dibuja siempre por encima (ZTest Always).
+    /// </summary>
+    private void EnsureXRPanel(Camera viewCamera)
+    {
+        if (xrPanel != null)
+        {
+            if (xrPanel.transform.parent != viewCamera.transform)
+                xrPanel.transform.SetParent(viewCamera.transform, false);
+            return;
+        }
+
+        xrOverlayMaterial = new Material(Graphic.defaultGraphicMaterial) { name = "VisionHud_XROverlay" };
+        xrOverlayMaterial.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+        xrOverlayMaterial.renderQueue = (int)RenderQueue.Overlay;
+
+        xrPanel = new GameObject("VisionHud_XRPanel", typeof(RectTransform), typeof(Canvas));
+        xrPanel.transform.SetParent(viewCamera.transform, false);
+        Canvas canvas = xrPanel.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = viewCamera;
+        canvas.sortingOrder = 1000;
+        RectTransform root = (RectTransform)xrPanel.transform;
+        root.sizeDelta = new Vector2(XRPanelPixelWidth, XRPanelPixelWidth);
+        root.pivot = new Vector2(0.5f, 1f); // el offset marca el borde superior del panel
+
+        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        // Recuadro del vídeo: marco de color + fondo negro + imagen
+        xrVideoRect = NewRect("Video", root);
+        xrVideoFrame = xrVideoRect.gameObject.AddComponent<Image>();
+        xrVideoFrame.material = xrOverlayMaterial;
+
+        RectTransform inner = NewRect("Fondo", xrVideoRect, stretch: true, inset: 4f);
+        Image background = inner.gameObject.AddComponent<Image>();
+        background.color = new Color(0f, 0f, 0f, 0.8f);
+        background.material = xrOverlayMaterial;
+
+        RectTransform videoImage = NewRect("Imagen", inner, stretch: true, inset: 0f);
+        xrVideo = videoImage.gameObject.AddComponent<RawImage>();
+        xrVideo.material = xrOverlayMaterial;
+
+        RectTransform placeholder = NewRect("SinVideo", inner, stretch: true, inset: 0f);
+        xrPlaceholderText = NewText(placeholder, font, 26, FontStyle.Italic);
+
+        // Franja con la acción (ALETEO, GIRO DERECHA, ...)
+        xrActionRect = NewRect("Accion", root);
+        xrActionBackground = xrActionRect.gameObject.AddComponent<Image>();
+        xrActionBackground.material = xrOverlayMaterial;
+        RectTransform actionTextRect = NewRect("Texto", xrActionRect, stretch: true, inset: 4f);
+        xrActionText = NewText(actionTextRect, font, 40, FontStyle.Bold);
+        xrActionText.resizeTextForBestFit = true;
+        xrActionText.resizeTextMinSize = 12;
+        xrActionText.resizeTextMaxSize = 40;
+    }
+
+    private static RectTransform NewRect(string name, RectTransform parent, bool stretch = false, float inset = 0f)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        var rect = (RectTransform)go.transform;
+        rect.SetParent(parent, false);
+        if (stretch)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(inset, inset);
+            rect.offsetMax = new Vector2(-inset, -inset);
+        }
+        else
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = Vector2.zero;
+        }
+        return rect;
+    }
+
+    private Text NewText(RectTransform rect, Font font, int size, FontStyle style)
+    {
+        Text text = rect.gameObject.AddComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.fontStyle = style;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = Color.white;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.material = xrOverlayMaterial;
+        return text;
     }
 
     private void Update()
     {
+        float dt = Time.unscaledDeltaTime;
+        if (dt > 0f) gameFps = gameFps <= 0f ? 1f / dt : Mathf.Lerp(gameFps, 1f / dt, 0.1f);
+
         byte[] jpeg;
         lock (videoLock)
         {
@@ -79,7 +252,10 @@ public class VisionHud : MonoBehaviour
             pendingJpeg = null;
         }
         if (jpeg != null && videoTexture.LoadImage(jpeg, false) && videoTexture.height > 0)
+        {
             videoAspect = videoTexture.width / (float)videoTexture.height;
+            newVideoFrame = true; // el panel VR solo se reconstruye cuando llega una imagen nueva
+        }
     }
 
     // ------------------------------------------------------------------ Red
@@ -261,6 +437,23 @@ public class VisionHud : MonoBehaviour
         subtitleStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
 
         placeholderStyle = new GUIStyle(subtitleStyle) { fontStyle = FontStyle.Italic };
+
+        fpsStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = Mathf.Max(8, Mathf.RoundToInt(width * 0.05f)),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip
+        };
+        fpsStyle.normal.textColor = Color.white;
+    }
+
+    /// <summary>"CÁMARA 28 FPS · JUEGO 60 FPS". La cámara sale como "--" si Python no manda sus FPS.</summary>
+    private string FpsText()
+    {
+        float visionFps = source != null ? source.VisionFps : 0f;
+        string camera = visionFps > 0f ? Mathf.RoundToInt(visionFps).ToString() : "--";
+        return $"CÁMARA {camera} FPS  ·  JUEGO {Mathf.RoundToInt(gameFps)} FPS";
     }
 
     private static void FillRect(Rect rect, Color color)
@@ -282,6 +475,13 @@ public class VisionHud : MonoBehaviour
     private void DrawVisionPanel(float x, float y, float width, ActionInfo action, bool videoFresh, bool controlFresh)
     {
         EnsureStyles(width);
+
+        // Franja con los FPS (visión y juego), encima de todo
+        Rect fpsRect = new Rect(x, y, width, Mathf.Max(14f, width * 0.08f));
+        FillRect(fpsRect, new Color(0f, 0f, 0f, 0.75f));
+        Outline(fpsRect, action.color, 1.5f);
+        GUI.Label(fpsRect, FpsText(), fpsStyle);
+        y = fpsRect.yMax + 4f;
 
         // Recuadro de la cámara (solo si hay o ha habido vídeo)
         if (videoFresh || controlFresh)
@@ -313,6 +513,8 @@ public class VisionHud : MonoBehaviour
     {
         if (Event.current.type != EventType.Repaint || source == null) return;
         if (VisionStartGate.IsSecurityScreenVisible) return;   // el panel de seguridad ya muestra la cámara en grande
+        // Con el visor VR activo ya se ve el panel 3D (también en la ventana espejo del PC): no duplicarlo.
+        if (xrPanel != null && xrPanel.activeSelf) return;
 
         bool videoFresh = VideoFresh();
         bool controlFresh = source.IsReceiving;

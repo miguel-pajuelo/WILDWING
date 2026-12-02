@@ -142,6 +142,8 @@ public class BirdController : MonoBehaviour
     [SerializeField] private float climbMultiplier = 10f;
     [Tooltip("Velocidad vertical (m/s) que añade cada aletazo (antes de restar la gravedad), x Climb Multiplier.")]
     [SerializeField] private float flapImpulse = 2.5f;
+    [Tooltip("Multiplicador de lo que sube el pájaro con cada aletazo (solo afecta a la subida, no al avance).")]
+    [SerializeField] private float flapLiftMultiplier = 3f;
     [Tooltip("Parte del aletazo (0..1) durante la que empuja (el golpe de ala hacia abajo).")]
     [Range(0.1f, 1f)] [SerializeField] private float flapPushFraction = 0.6f;
     [Tooltip("Tiempo máximo (s) en el que se aplica todo el empuje de un aletazo. Más bajo = coge la velocidad de subida casi al instante.")]
@@ -357,14 +359,14 @@ public class BirdController : MonoBehaviour
             float strokePower = Mathf.Sin(strokePhase * Mathf.PI);
 
             flapForwardThrust = flapForwardImpulse * momentumMult * pushStrength * flapThrustScale * strokePower * 1.6f;
-            liftAcceleration = flapImpulse * climbMultiplier * pushStrength * flapLiftScale * strokePower * 1.6f;
+            liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * pushStrength * flapLiftScale * strokePower * 1.6f;
         }
         else if (flapPushTimeLeft > 0f)
         {
             float pushFraction = Mathf.Min(dt, flapPushTimeLeft) / dt; // para aleteos asistidos externos
             flapPushTimeLeft -= dt;
             flapForwardThrust = flapForwardImpulse * momentumMult * pushStrength / pushDuration * pushFraction;
-            liftAcceleration = flapImpulse * climbMultiplier * pushStrength / pushDuration * pushFraction;
+            liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * pushStrength / pushDuration * pushFraction;
         }
 
         // Alas abiertas aleteando dan empuje de crucero; planeando, en picado o frenando no.

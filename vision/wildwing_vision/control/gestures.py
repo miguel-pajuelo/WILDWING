@@ -89,6 +89,8 @@ class GestureConfig:
     dive_max_x: float = 1.0           # cada muñeca a menos de esto del centro
     dive_max_height: float = -0.3     # y por debajo de los hombros
     dive_max_span: float = 1.6
+    dive_turn_dead_zone: float = 0.1  # sw de desnivel entre manos que no cuentan en picado
+    dive_turn_full: float = 0.5       # sw de desnivel para girar al máximo en picado (manos juntas: menos recorrido)
     # Histéresis y retención si las muñecas salen por abajo de la cámara durante el picado
     dive_stay_max_x: float = 1.15
     dive_stay_max_height: float = -0.20
@@ -433,6 +435,9 @@ class GestureClassifier:
         dive_span = cfg.dive_stay_max_span if in_dive else cfg.dive_max_span
         if ly <= dive_h and ry <= dive_h and abs(lx) <= dive_x and abs(rx) <= dive_x and f.span <= dive_span:
             targets["dive"] = 1.0
+            # En picado también se gira: bajar una mano respecto a la otra (mismo sentido que el giro normal).
+            magnitude = _ramp(abs(f.height_diff), cfg.dive_turn_dead_zone, cfg.dive_turn_full)
+            targets["turn"] = math.copysign(magnitude, f.height_diff) if magnitude > 0 else 0.0
             return "DIVE", targets
 
         if f.span >= cfg.turn_min_span:

@@ -75,6 +75,11 @@ public class UdpBirdInputSource : BirdInputSource
     [Tooltip("Control que se usa mientras no lleguen datos (p. ej. KeyboardBirdInput). Vacío = el pájaro vuela solo a velocidad de crucero.")]
     [SerializeField] private BirdInputSource fallback;
 
+    [Header("Aletazo")]
+    [Tooltip("Desactivado = aletazo binario: cada aletazo detectado tiene la misma fuerza y dirección que con el teclado, " +
+             "sin importar cómo se mueva el brazo. Activado = usa flap_power y flap_aim que manda la visión.")]
+    [SerializeField] private bool useArmMotionForFlap = false;
+
     [Header("Control Híbrido / Teclado")]
     [Tooltip("Permite que el teclado siempre funcione y tenga prioridad incluso cuando la cámara esté enviando datos.")]
     [SerializeField] private bool allowKeyboardOverride = true;
@@ -98,6 +103,7 @@ public class UdpBirdInputSource : BirdInputSource
     private float latestFlapPower = 1f;  // fuerza del último aletazo (0..1]
     private float latestFlapAim = -1f;   // 0 recto .. 1 vertical; < 0 = dirección normal
     private SecurityInfo latestSecurity;
+    private float latestVisionFps;       // FPS que procesa Python; 0 = desconocido
     private long lastPacketTicks = -1;   // Stopwatch.ElapsedTicks del último paquete válido
     private int pendingFlaps;
     private bool hasSession;
@@ -147,6 +153,12 @@ public class UdpBirdInputSource : BirdInputSource
     public SecurityInfo Security
     {
         get { lock (stateLock) return HasFreshData() ? latestSecurity : default; }
+    }
+
+    /// <summary>Fotogramas por segundo que procesa la visión (Python), o 0 si no se sabe o no llegan datos.</summary>
+    public float VisionFps
+    {
+        get { lock (stateLock) return HasFreshData() ? latestVisionFps : 0f; }
     }
 
     /// <summary>Últimos ejes recibidos (sin aletazo).</summary>
@@ -200,9 +212,9 @@ public class UdpBirdInputSource : BirdInputSource
             if (pendingFlaps > 0)
             {
                 result.Flap = true; // un aletazo por lectura
-                result.FlapStrength = latestFlapPower;
-                result.HasFlapAim = latestFlapAim >= 0f;
-                result.FlapAim = Mathf.Clamp01(latestFlapAim);
+                result.FlapStrength = useArmMotionForFlap ? latestFlapPower : 1f;
+                result.HasFlapAim = useArmMotionForFlap && latestFlapAim >= 0f;
+                result.FlapAim = useArmMotionForFlap ? Mathf.Clamp01(latestFlapAim) : 0f;
                 pendingFlaps--;
             }
 
@@ -324,6 +336,7 @@ public class UdpBirdInputSource : BirdInputSource
         public int sec_n;                     // dígitos introducidos
         public int sec_len;                   // longitud de la clave
         public float sec_hold;                // progreso del dígito que se mantiene [0, 1]
+        public float fps = 0f;                // opcional: FPS de la visión (0 = desconocido)
     }
 
     private void HandleDatagram(byte[] data)
@@ -375,6 +388,7 @@ public class UdpBirdInputSource : BirdInputSource
                 Length = p.sec_len,
                 Hold = IsFinite(p.sec_hold) ? Mathf.Clamp01(p.sec_hold) : 0f,
             };
+            latestVisionFps = IsFinite(p.fps) ? Mathf.Clamp(p.fps, 0f, 1000f) : 0f;
             lastPacketTicks = clock.ElapsedTicks;
             packetsAccepted++;
         }
