@@ -173,6 +173,13 @@ python run_security.py
 python run_control.py
 ```
 
+### 4. Desde Unity (lo normal)
+Al darle a **Play**, Unity lanza `run_control.py` solo y muestra el **panel de seguridad** a pantalla completa
+(cámara con los 4 cuadrantes + casillas de la clave). El juego queda en pausa y **no se puede empezar** (ni con
+Enter ni si falla la cámara) hasta que Python confirma la clave correcta (`sec: "GRANTED"` en el protocolo UDP,
+ver `docs/protocolo_udp.md`). Si la clave es incorrecta se borra y se vuelve al estado inicial. Para pruebas sin
+cámara, activar `skipSecurity` en `Assets/Resources/WildwingFX/VisionLaunchConfig`.
+
 ---
 
 ## 🎮 Controles y Atajos en Vivo

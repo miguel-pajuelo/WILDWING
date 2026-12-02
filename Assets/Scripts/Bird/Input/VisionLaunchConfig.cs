@@ -19,8 +19,9 @@ public class VisionLaunchConfig : ScriptableObject
     [Tooltip("Ruta de run_control.py. Relativa a la carpeta del proyecto (la que contiene Assets) o absoluta.")]
     public string scriptPath = "vision/run_control.py";
 
-    [Tooltip("Saltar la clave gestual de 4 patrones y empezar a volar directamente.")]
-    public bool skipSecurity = true;
+    [Tooltip("Saltar la clave gestual de 4 cuadrantes (solo para pruebas). Desactivado: al darle a Play sale el " +
+             "panel de seguridad y no se puede jugar hasta introducir la clave correcta.")]
+    public bool skipSecurity = false;
 
     [Tooltip("Abrir también la ventana de OpenCV (además del recuadro dentro del juego).")]
     public bool showOpenCvWindow = false;

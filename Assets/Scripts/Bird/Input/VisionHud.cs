@@ -155,6 +155,11 @@ public class VisionHud : MonoBehaviour
         }
     }
 
+    /// <summary>Última imagen de la cámara recibida (la usa también el panel de seguridad de VisionStartGate).</summary>
+    public Texture VideoTexture => videoTexture;
+    public float VideoAspect => videoAspect;
+    public bool HasFreshVideo => VideoFresh();
+
     private bool VideoFresh()
     {
         lock (videoLock)
@@ -180,6 +185,10 @@ public class VisionHud : MonoBehaviour
 
         if (controlFresh)
         {
+            UdpBirdInputSource.SecurityInfo security = source.Security;
+            if (security.IsPresent && !security.IsGranted)
+                return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con los cuadrantes", color = new Color(0.9f, 0.7f, 0.15f) };
+
             if (!source.IsTracking)
                 return new ActionInfo { title = "TECLADO ACTIVO", subtitle = "Ponte frente a la cámara para gestos o vuela con teclado", color = new Color(0.85f, 0.55f, 0.25f) };
 
@@ -208,7 +217,7 @@ public class VisionHud : MonoBehaviour
         }
 
         if (videoFresh)
-            return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con los dedos", color = new Color(0.9f, 0.7f, 0.15f) };
+            return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con los cuadrantes", color = new Color(0.9f, 0.7f, 0.15f) };
 
         VisionProcessLauncher launcher = VisionProcessLauncher.Instance;
         if (launcher != null)
@@ -303,6 +312,7 @@ public class VisionHud : MonoBehaviour
     private void OnGUI()
     {
         if (Event.current.type != EventType.Repaint || source == null) return;
+        if (VisionStartGate.IsSecurityScreenVisible) return;   // el panel de seguridad ya muestra la cámara en grande
 
         bool videoFresh = VideoFresh();
         bool controlFresh = source.IsReceiving;

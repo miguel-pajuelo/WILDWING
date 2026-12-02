@@ -44,11 +44,30 @@ AXIS_RANGES = {
 NO_AIM = -1.0
 MIN_FLAP_POWER = 0.01
 
+# Estado del sistema de seguridad (clave de 4 patrones) que se manda a Unity mientras no se ha superado.
+SECURITY_STATES = ("LOCKED", "HOLDING", "DENIED", "GRANTED")
+MAX_PIN_LENGTH = 8
+
 _REQUIRED_FIELDS = ("v", "sid", "seq", "t", "tracking", "forward", "turn", "dive", "brake", "flaps")
 
 
 class ProtocolError(ValueError):
     """Paquete que no cumple el protocolo (el receptor lo descarta)."""
+
+
+@dataclass(frozen=True)
+class SecurityStatus:
+    """Progreso de la clave gestual: Unity no deja empezar a jugar hasta recibir GRANTED."""
+    state: str                # uno de SECURITY_STATES
+    entered: int = 0          # dígitos ya introducidos
+    length: int = 4           # longitud de la clave
+    hold: float = 0.0         # progreso [0, 1] del dígito que se está manteniendo
+
+    def __post_init__(self):
+        if self.state not in SECURITY_STATES:
+            raise ProtocolError(f"estado de seguridad desconocido: {self.state!r}")
+        if not 1 <= self.length <= MAX_PIN_LENGTH or not 0 <= self.entered <= self.length:
+            raise ProtocolError(f"progreso de la clave fuera de rango: {self.entered}/{self.length}")
 
 
 @dataclass(frozen=True)
@@ -65,6 +84,7 @@ class ControlPacket:
     gesture: str = "NONE"
     flap_power: float = 1.0           # (0, 1] fuerza del último aletazo
     flap_aim: float = NO_AIM          # 0 recto .. 1 vertical; NO_AIM (-1) = dirección por defecto
+    security: Optional[SecurityStatus] = None   # None = el emisor no usa la clave (--skip-security)
 
 
 def _clamp_axis(name: str, value: float) -> float:
@@ -119,6 +139,14 @@ def encode_packet(packet: ControlPacket) -> bytes:
         "flap_power": _clamp_power(packet.flap_power),
         "flap_aim": _clamp_aim(packet.flap_aim) if tracking else NO_AIM,
     }
+    if packet.security is not None:
+        sec = packet.security
+        message.update({
+            "sec": sec.state,
+            "sec_n": int(sec.entered),
+            "sec_len": int(sec.length),
+            "sec_hold": round(min(1.0, max(0.0, float(sec.hold))), 3) if math.isfinite(sec.hold) else 0.0,
+        })
     data = json.dumps(message, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(data) > MAX_PACKET_BYTES:
         raise ProtocolError(f"paquete de {len(data)} bytes (máximo {MAX_PACKET_BYTES})")
@@ -173,6 +201,20 @@ def decode_packet(data: bytes) -> ControlPacket:
     if not tracking:
         flap_aim = NO_AIM
 
+    security = None
+    if "sec" in message:
+        if message["sec"] not in SECURITY_STATES:
+            raise ProtocolError(f"'sec' desconocido: {message['sec']!r}")
+        if "sec_n" not in message or "sec_len" not in message:
+            raise ProtocolError("con 'sec' son obligatorios 'sec_n' y 'sec_len'")
+        length = _require_int(message, "sec_len", 1, MAX_PIN_LENGTH)
+        security = SecurityStatus(
+            state=message["sec"],
+            entered=_require_int(message, "sec_n", 0, length),
+            length=length,
+            hold=min(1.0, max(0.0, _require_number(message, "sec_hold"))) if "sec_hold" in message else 0.0,
+        )
+
     return ControlPacket(
         sid=_require_int(message, "sid", 0, MAX_SID),
         seq=_require_int(message, "seq", 0, U32 - 1),
@@ -182,6 +224,7 @@ def decode_packet(data: bytes) -> ControlPacket:
         gesture=gesture,
         flap_power=flap_power,
         flap_aim=flap_aim,
+        security=security,
         **axes,
     )
 
@@ -206,7 +249,8 @@ class ControlPacketStream:
 
     def next_packet(self, forward: float = 0.0, turn: float = 0.0, dive: float = 0.0, brake: float = 0.0,
                     tracking: bool = True, gesture: str = "NONE", t: Optional[float] = None,
-                    flap_aim: Optional[float] = None) -> ControlPacket:
+                    flap_aim: Optional[float] = None,
+                    security: Optional[SecurityStatus] = None) -> ControlPacket:
         packet = ControlPacket(
             sid=self.sid,
             seq=self._seq,
@@ -217,6 +261,7 @@ class ControlPacketStream:
             gesture=gesture,
             flap_power=self.flap_power,
             flap_aim=_clamp_aim(flap_aim),
+            security=security,
         )
         self._seq = (self._seq + 1) % U32
         return packet

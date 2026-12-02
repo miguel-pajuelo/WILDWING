@@ -16,7 +16,7 @@ MonoBehaviour:
   pythonExecutable: 
   condaEnvironment: voi-lab
   scriptPath: vision/run_control.py
-  skipSecurity: 1
+  skipSecurity: 0
   showOpenCvWindow: 0
   cameraIndex: 0
   extraArguments: 

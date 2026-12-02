@@ -36,11 +36,14 @@ public class VisionProcessLauncher : MonoBehaviour
         VisionProcessLauncher launcher = go.AddComponent<VisionProcessLauncher>();
         launcher.Launch(config);
 
-        if (config.waitForPlayer && launcher.State != LaunchState.Failed)
+        // Con la clave activada el juego se bloquea SIEMPRE, también si Python no ha podido arrancar:
+        // sin superar la seguridad no se puede jugar.
+        bool requireSecurity = !config.skipSecurity;
+        bool waitForPlayer = config.waitForPlayer && launcher.State != LaunchState.Failed;
+        if (requireSecurity || waitForPlayer)
         {
             VisionStartGate gate = go.AddComponent<VisionStartGate>();
-            gate.requiredDetectionTime = config.requiredDetectionTime;
-            gate.allowKeyboardSkip = config.allowKeyboardSkip;
+            gate.Configure(requireSecurity, waitForPlayer, config.requiredDetectionTime, config.allowKeyboardSkip);
         }
     }
 

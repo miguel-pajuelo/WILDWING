@@ -6,7 +6,26 @@ import socket
 from typing import Optional
 
 from .gestures import ControlOutput
-from .protocol import DEFAULT_HOST, DEFAULT_PORT, ControlPacketStream, encode_packet
+from .protocol import DEFAULT_HOST, DEFAULT_PORT, ControlPacketStream, SecurityStatus, encode_packet
+
+# SecurityState (security_fsm) -> valor de "sec" en el protocolo
+_WIRE_SECURITY_STATE = {
+    "LOCKED": "LOCKED",
+    "DIGIT_HOLDING": "HOLDING",
+    "ACCESS_DENIED": "DENIED",
+    "ACCESS_GRANTED": "GRANTED",
+}
+
+
+def security_status_from(decoder) -> SecurityStatus:
+    """Resume el estado de un SecuritySequenceDecoder para mandarlo a Unity."""
+    length = decoder.pin_length
+    return SecurityStatus(
+        state=_WIRE_SECURITY_STATE[decoder.state.name],
+        entered=min(len(decoder.entered_pin), length),
+        length=length,
+        hold=decoder.hold_progress,
+    )
 
 
 class UdpControlSender:
@@ -15,12 +34,17 @@ class UdpControlSender:
         self.stream = ControlPacketStream()
         self.sent = 0
         self.errors = 0
+        # Estado de la clave que acompaña a todos los paquetes (None = sin sistema de seguridad).
+        self.security: Optional[SecurityStatus] = None
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._sock.setblocking(False)
 
     @property
     def flaps(self) -> int:
         return self.stream.flaps
+
+    def set_security(self, status: Optional[SecurityStatus]) -> None:
+        self.security = status
 
     def send(self, output: ControlOutput, capture_time: Optional[float] = None) -> None:
         """Manda un paquete. Si no hay nadie escuchando (Unity cerrado) no pasa nada."""
@@ -29,7 +53,15 @@ class UdpControlSender:
         packet = self.stream.next_packet(
             forward=output.forward, turn=output.turn, dive=output.dive, brake=output.brake,
             tracking=output.tracking, gesture=output.gesture, t=capture_time, flap_aim=output.flap_aim,
+            security=self.security,
         )
+        self._send(packet)
+
+    def send_locked(self, capture_time: Optional[float] = None) -> None:
+        """Paquete sin control (tracking false) mientras se introduce la clave: Unity solo lee el estado."""
+        self._send(self.stream.next_packet(tracking=False, t=capture_time, security=self.security))
+
+    def _send(self, packet) -> None:
         try:
             self._sock.sendto(encode_packet(packet), self.address)
             self.sent += 1

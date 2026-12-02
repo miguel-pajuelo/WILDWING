@@ -24,6 +24,21 @@ public class UdpBirdInputSource : BirdInputSource
     private const long HalfU32 = 1L << 31;
     private const int MaxPacketBytes = 512;
     private const int MaxPendingFlaps = 3;
+    private const int MaxPinLength = 8;
+    private static readonly string[] SecurityStates = { "LOCKED", "HOLDING", "DENIED", "GRANTED" };
+
+    /// <summary>Estado de la clave gestual que manda Python (campo "sec" del protocolo).</summary>
+    public struct SecurityInfo
+    {
+        /// <summary>LOCKED, HOLDING, DENIED, GRANTED, o vacío si Python no usa clave o no llegan datos.</summary>
+        public string State;
+        public int Entered;
+        public int Length;
+        public float Hold;
+
+        public bool IsPresent => !string.IsNullOrEmpty(State);
+        public bool IsGranted => State == "GRANTED";
+    }
 
     /// <summary>Si es false, no se engancha solo al pájaro al darle a Play (queda solo el teclado).</summary>
     public static bool AutoAttach = true;
@@ -82,6 +97,7 @@ public class UdpBirdInputSource : BirdInputSource
     private string latestGesture = "NONE";
     private float latestFlapPower = 1f;  // fuerza del último aletazo (0..1]
     private float latestFlapAim = -1f;   // 0 recto .. 1 vertical; < 0 = dirección normal
+    private SecurityInfo latestSecurity;
     private long lastPacketTicks = -1;   // Stopwatch.ElapsedTicks del último paquete válido
     private int pendingFlaps;
     private bool hasSession;
@@ -125,6 +141,12 @@ public class UdpBirdInputSource : BirdInputSource
     public float FlapAim
     {
         get { lock (stateLock) return latestFlapAim; }
+    }
+
+    /// <summary>Estado de la clave gestual del último paquete (vacío si no llegan datos).</summary>
+    public SecurityInfo Security
+    {
+        get { lock (stateLock) return HasFreshData() ? latestSecurity : default; }
     }
 
     /// <summary>Últimos ejes recibidos (sin aletazo).</summary>
@@ -298,6 +320,10 @@ public class UdpBirdInputSource : BirdInputSource
         public string gesture = "NONE";
         public float flap_power = float.NaN;  // opcional: si falta, aletazo a fuerza 1
         public float flap_aim = -1f;          // opcional: si falta, dirección normal
+        public string sec = "";               // opcional: estado de la clave gestual (LOCKED/HOLDING/DENIED/GRANTED)
+        public int sec_n;                     // dígitos introducidos
+        public int sec_len;                   // longitud de la clave
+        public float sec_hold;                // progreso del dígito que se mantiene [0, 1]
     }
 
     private void HandleDatagram(byte[] data)
@@ -342,6 +368,13 @@ public class UdpBirdInputSource : BirdInputSource
             latestGesture = p.tracking ? p.gesture : "NONE";
             latestFlapPower = IsFinite(p.flap_power) ? Mathf.Clamp(p.flap_power, 0.01f, 1f) : 1f;
             latestFlapAim = p.tracking && IsFinite(p.flap_aim) && p.flap_aim >= 0f ? Mathf.Clamp01(p.flap_aim) : -1f;
+            latestSecurity = new SecurityInfo
+            {
+                State = p.sec,
+                Entered = p.sec_n,
+                Length = p.sec_len,
+                Hold = IsFinite(p.sec_hold) ? Mathf.Clamp01(p.sec_hold) : 0f,
+            };
             lastPacketTicks = clock.ElapsedTicks;
             packetsAccepted++;
         }
@@ -371,6 +404,15 @@ public class UdpBirdInputSource : BirdInputSource
         if (!valid) return false;
 
         if (string.IsNullOrEmpty(p.gesture)) p.gesture = "NONE";
+        if (string.IsNullOrEmpty(p.sec))
+        {
+            p.sec = "";
+        }
+        else if (Array.IndexOf(SecurityStates, p.sec) < 0
+                 || p.sec_len < 1 || p.sec_len > MaxPinLength || p.sec_n < 0 || p.sec_n > p.sec_len)
+        {
+            return false;
+        }
         packet = p;
         return true;
     }

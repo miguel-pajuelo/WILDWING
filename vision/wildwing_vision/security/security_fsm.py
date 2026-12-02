@@ -143,7 +143,7 @@ class SecuritySequenceDecoder:
             else:
                 self.state = SecurityState.ACCESS_DENIED
                 self.state_message_timer = time.time()
-                print(f"[Seguridad] ERROR: Clave {self.entered_pin} incorrecta. Clave esperada: {self.secret_pin}")
+                print(f"[Seguridad] ERROR: Clave {self.entered_pin} incorrecta.")
         else:
             self.state = SecurityState.LOCKED
 

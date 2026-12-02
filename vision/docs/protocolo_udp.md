@@ -37,7 +37,23 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 | `flap_power` | float | 0.01 … 1 | *Opcional* (si falta, 1). Fuerza del último aletazo: amplitud del arco de los brazos. Teclado/ratón = siempre 1. |
 | `flap_aim` | float | −1 ó 0 … 1 | *Opcional* (si falta, −1). Dirección del aletazo según la postura de las manos: 0 recto (todo avance), 0.5 diagonal (normal), 1 vertical (todo subida). −1 = no se ven las manos → aletazo normal. |
 
+| `sec` | string | ver abajo | *Opcional*. Estado de la clave gestual (sistema de seguridad). Si falta, el emisor no usa clave (`--skip-security`). |
+| `sec_n` | int | 0 … `sec_len` | Con `sec`: dígitos de la clave ya introducidos. |
+| `sec_len` | int | 1 … 8 | Con `sec`: longitud de la clave (4). |
+| `sec_hold` | float | 0 … 1 | Con `sec` (*opcional*, si falta 0): progreso del dígito que se está manteniendo. |
+
 Valores de `gesture`: `NONE`, `GLIDE`, `FLAP`, `TURN`, `DIVE`, `BRAKE`.
+
+Valores de `sec`: `LOCKED` (esperando dígito), `HOLDING` (manteniendo la mano en un cuadrante), `DENIED`
+(clave incorrecta: a los 1.8 s se borra y se vuelve a `LOCKED` con 0 dígitos) y `GRANTED` (clave correcta).
+
+### Sistema de seguridad
+
+Mientras la clave no es correcta, `run_control.py` manda un paquete por fotograma con `tracking: false` y el
+campo `sec`. Unity (`VisionStartGate`) deja el juego en pausa con el panel de seguridad y **no deja empezar**
+(ni con Enter ni si la cámara falla) hasta recibir `sec: "GRANTED"`. A partir de ahí los paquetes de control
+siguen llevando `sec: "GRANTED"`; si vuelve a llegar otro estado (tecla `L` en la ventana de OpenCV), Unity
+vuelve a pausar el juego hasta que se introduzca la clave otra vez.
 
 Si no hay ningún gesto (todo a 0), el pájaro hace lo mismo que con el teclado sin pulsar nada:
 vuela aleteando a velocidad de crucero.

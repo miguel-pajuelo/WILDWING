@@ -29,7 +29,7 @@ from wildwing_vision.control.gestures import ArmFeatureExtractor, GestureClassif
 from wildwing_vision.control.parent_watchdog import ParentWatchdog
 from wildwing_vision.control.pose_tracker import MEDIAPIPE_POSE_AVAILABLE, PoseTracker
 from wildwing_vision.control.protocol import DEFAULT_HOST, DEFAULT_PORT
-from wildwing_vision.control.udp_sender import UdpControlSender
+from wildwing_vision.control.udp_sender import UdpControlSender, security_status_from
 from wildwing_vision.control.video_sender import DEFAULT_VIDEO_PORT, VideoPreviewSender
 from wildwing_vision.security.hand_detector import HandDetectorManager
 from wildwing_vision.security.hud_renderer import SecurityHudRenderer
@@ -113,6 +113,9 @@ def main() -> int:
             if secure_mode:
                 detection = detector.detect(frame)
                 state = decoder.update(detection.fingers)
+                # Unity mantiene el juego en pausa con el panel de seguridad hasta recibir GRANTED.
+                sender.set_security(security_status_from(decoder))
+                sender.send_locked(captured_at)
                 output_frame = security_hud.draw(frame, detection, decoder, fps)
                 if video:
                     video.send(output_frame, now)
@@ -149,6 +152,7 @@ def main() -> int:
                 # Bloquear: Unity deja de recibir y vuelve al control de respaldo.
                 decoder = SecuritySequenceDecoder(secret_pin=config.SECRET_PIN)
                 secure_mode, granted_at = True, None
+                sender.set_security(security_status_from(decoder))
                 print("[Control] Bloqueado: introduce la clave para volver a volar.")
             elif secure_mode and key in (ord("m"), ord("M")):
                 detector.toggle_mode()
