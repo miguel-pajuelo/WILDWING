@@ -64,7 +64,7 @@ public class VisionHud : MonoBehaviour
     private Texture2D videoTexture;
     private float videoAspect = 16f / 9f;
 
-    private GUIStyle titleStyle, subtitleStyle, placeholderStyle;
+    private GUIStyle titleStyle, placeholderStyle;
     private int stylesForSize = -1;
     private GUIStyle fpsStyle;
     private float gameFps;   // FPS del juego, suavizados (tiempo real: también con el juego en pausa)
@@ -350,23 +350,22 @@ public class VisionHud : MonoBehaviour
     private struct ActionInfo
     {
         public string title;
-        public string subtitle;
         public Color color;
     }
 
     private ActionInfo CurrentAction(bool videoFresh, bool controlFresh)
     {
         if (source != null && source.IsKeyboardOnlyMode)
-            return new ActionInfo { title = "SOLO TECLADO", subtitle = "Pulsa 'K' para alternar a gestos", color = new Color(0.25f, 0.55f, 0.9f) };
+            return new ActionInfo { title = "SOLO TECLADO", color = new Color(0.25f, 0.55f, 0.9f) };
 
         if (controlFresh)
         {
             UdpBirdInputSource.SecurityInfo security = source.Security;
             if (security.IsPresent && !security.IsGranted)
-                return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con el teclado virtual", color = new Color(0.9f, 0.7f, 0.15f) };
+                return new ActionInfo { title = "BLOQUEADO", color = new Color(0.9f, 0.7f, 0.15f) };
 
             if (!source.IsTracking)
-                return new ActionInfo { title = "TECLADO ACTIVO", subtitle = "Ponte frente a la cámara para gestos o vuela con teclado", color = new Color(0.85f, 0.55f, 0.25f) };
+                return new ActionInfo { title = "TECLADO ACTIVO", color = new Color(0.85f, 0.55f, 0.25f) };
 
             BirdInput axes = source.LatestAxes;
             switch (source.CurrentGesture)
@@ -376,24 +375,23 @@ public class VisionHud : MonoBehaviour
                     float aim = source.FlapAim;
                     string direction = aim < 0f ? "" : aim < 0.34f ? " RECTO" : aim < 0.67f ? " DIAGONAL" : " VERTICAL";
                     int power = Mathf.RoundToInt(source.LastFlapPower * 100f);
-                    return new ActionInfo { title = $"ALETEO {power}%{direction}", subtitle = "", color = new Color(0.25f, 0.8f, 0.35f) };
+                    return new ActionInfo { title = $"ALETEO {power}%{direction}", color = new Color(0.25f, 0.8f, 0.35f) };
                 }
-                case "GLIDE": return new ActionInfo { title = "PLANEO", subtitle = "Brazos en cruz y quietos", color = new Color(0.15f, 0.7f, 0.9f) };
+                case "GLIDE": return new ActionInfo { title = "PLANEO", color = new Color(0.15f, 0.7f, 0.9f) };
                 case "TURN":
                     return new ActionInfo
                     {
                         title = axes.Turn >= 0f ? "GIRO DERECHA" : "GIRO IZQUIERDA",
-                        subtitle = $"Inclinación {Mathf.RoundToInt(Mathf.Abs(axes.Turn) * 100f)} %",
                         color = new Color(1f, 0.6f, 0.15f)
                     };
-                case "DIVE": return new ActionInfo { title = "PICADO", subtitle = "Brazos pegados al cuerpo", color = new Color(0.7f, 0.45f, 1f) };
-                case "BRAKE": return new ActionInfo { title = "FRENO", subtitle = "Manos arriba, delante del cuerpo", color = new Color(0.9f, 0.25f, 0.25f) };
-                default: return new ActionInfo { title = "CRUCERO", subtitle = "Vuelo normal", color = new Color(0.55f, 0.6f, 0.65f) };
+                case "DIVE": return new ActionInfo { title = "PICADO", color = new Color(0.7f, 0.45f, 1f) };
+                case "BRAKE": return new ActionInfo { title = "FRENO", color = new Color(0.9f, 0.25f, 0.25f) };
+                default: return new ActionInfo { title = "CRUCERO", color = new Color(0.55f, 0.6f, 0.65f) };
             }
         }
 
         if (videoFresh)
-            return new ActionInfo { title = "BLOQUEADO", subtitle = "Introduce la clave con el teclado virtual", color = new Color(0.9f, 0.7f, 0.15f) };
+            return new ActionInfo { title = "BLOQUEADO", color = new Color(0.9f, 0.7f, 0.15f) };
 
         VisionProcessLauncher launcher = VisionProcessLauncher.Instance;
         if (launcher != null)
@@ -402,15 +400,13 @@ public class VisionHud : MonoBehaviour
             {
                 case VisionProcessLauncher.LaunchState.Starting:
                 case VisionProcessLauncher.LaunchState.Running:
-                    return new ActionInfo { title = "INICIANDO CÁMARA", subtitle = "Cargando el detector de pose... (teclado activo)", color = new Color(0.3f, 0.55f, 0.9f) };
+                    return new ActionInfo { title = "INICIANDO CÁMARA", color = new Color(0.3f, 0.55f, 0.9f) };
                 case VisionProcessLauncher.LaunchState.Failed:
-                    string error = launcher.LastError ?? "";
-                    if (error.Length > 90) error = error.Substring(0, 87) + "...";
-                    return new ActionInfo { title = "ERROR CÁMARA", subtitle = error + " (ver Console)", color = new Color(0.85f, 0.25f, 0.25f) };
+                    return new ActionInfo { title = "ERROR CÁMARA", color = new Color(0.85f, 0.25f, 0.25f) };
             }
         }
 
-        return new ActionInfo { title = "TECLADO", subtitle = "La cámara no está enviando (run_control.py)", color = new Color(0.4f, 0.4f, 0.45f) };
+        return new ActionInfo { title = "TECLADO", color = new Color(0.4f, 0.4f, 0.45f) };
     }
 
     private void EnsureStyles(float width)
@@ -428,15 +424,14 @@ public class VisionHud : MonoBehaviour
         };
         titleStyle.normal.textColor = Color.white;
 
-        subtitleStyle = new GUIStyle(GUI.skin.label)
+        placeholderStyle = new GUIStyle(GUI.skin.label)
         {
             fontSize = Mathf.Max(8, Mathf.RoundToInt(width * 0.045f)),
             alignment = TextAnchor.MiddleCenter,
-            wordWrap = true
+            wordWrap = true,
+            fontStyle = FontStyle.Italic
         };
-        subtitleStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-
-        placeholderStyle = new GUIStyle(subtitleStyle) { fontStyle = FontStyle.Italic };
+        placeholderStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
 
         fpsStyle = new GUIStyle(GUI.skin.label)
         {
@@ -456,7 +451,7 @@ public class VisionHud : MonoBehaviour
         return $"CÁMARA {camera} FPS  ·  JUEGO {Mathf.RoundToInt(gameFps)} FPS";
     }
 
-    private static void FillRect(Rect rect, Color color)
+    internal static void FillRect(Rect rect, Color color)
     {
         Color previous = GUI.color;
         GUI.color = color;
@@ -464,7 +459,7 @@ public class VisionHud : MonoBehaviour
         GUI.color = previous;
     }
 
-    private static void Outline(Rect rect, Color color, float thickness)
+    internal static void Outline(Rect rect, Color color, float thickness)
     {
         FillRect(new Rect(rect.x, rect.y, rect.width, thickness), color);
         FillRect(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);

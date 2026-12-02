@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace Wildwing.Rings
@@ -66,7 +65,6 @@ namespace Wildwing.Rings
         private MeshRenderer innerRenderer;
         private BoxCollider triggerCollider;
 
-        private Transform directionFunnelTransform;
         private ParticleSystem directionParticles;
 
         private MaterialPropertyBlock propBlock;
@@ -92,9 +90,7 @@ namespace Wildwing.Rings
 
         private static readonly Color ColorCompleted = new Color(0.20f, 0.35f, 0.25f, 0.3f);
 
-        public RingRole CurrentRole => role;
         public FlightRingCourse Course => parentCourse;
-        public bool IsVisible => isVisible;
 
         private void OnValidate()
         {
@@ -220,7 +216,6 @@ namespace Wildwing.Rings
                 funnelGo.transform.SetParent(transform, false);
                 funnel = funnelGo.transform;
             }
-            directionFunnelTransform = funnel;
 
             // Situar el emisor en la entrada (por delante del aro, a Z negativa) mirando hacia +Z hacia el centro del aro
             funnel.localPosition = new Vector3(0f, 0f, -8.0f);

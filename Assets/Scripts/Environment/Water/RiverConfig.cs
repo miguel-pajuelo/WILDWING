@@ -16,7 +16,7 @@ namespace Wildwing.Environment
         public string[] sceneNames = { "Wildwing" };
         [Tooltip("Número de ríos (bajan por el fondo de los valles hasta los lagos).")]
         [Range(1, 6)] public int riverCount = 2;
-        [Tooltip("Nivel de los lagos si no hay WaterBody en la escena.")]
+        [Tooltip("Nivel de los lagos (m).")]
         public float fallbackWaterLevel = 125f;
 
         [Header("Búsqueda del trazado (hidrología)")]

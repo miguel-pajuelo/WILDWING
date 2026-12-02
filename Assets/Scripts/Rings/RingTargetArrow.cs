@@ -44,7 +44,6 @@ namespace Wildwing.Rings
         private Mesh arrowMesh;
 
         private Transform currentTarget;
-        private bool isRouteActive = false;
 
         public static RingTargetArrow Instance { get; private set; }
 
@@ -61,13 +60,6 @@ namespace Wildwing.Rings
         public void SetTarget(Transform target, bool routeActive)
         {
             currentTarget = target;
-            isRouteActive = routeActive && target != null;
-            SetVisible(false);
-        }
-
-        public void SetRouteActive(bool active)
-        {
-            isRouteActive = active && currentTarget != null;
             SetVisible(false);
         }
 
@@ -113,7 +105,7 @@ namespace Wildwing.Rings
             container.transform.SetParent(transform, false);
             visualContainer = container.transform;
 
-            shadingTexture = BuildShadingRamp(shadowBrightness);
+            shadingTexture = FlightPathMarker.BuildShadingRamp(shadowBrightness, "RingArrowShadingRamp");
             arrowMaterial = UrpMaterialUtil.CreateTransparentUnlit(arrowColor, shadingTexture);
 
             arrowMesh = BuildArrowMesh(headLengthRatio, headRadiusRatio, Mathf.Min(shaftRadiusRatio, headRadiusRatio * 0.9f));
@@ -127,26 +119,6 @@ namespace Wildwing.Rings
             r.sharedMaterial = arrowMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-        }
-
-        private static Texture2D BuildShadingRamp(float dark)
-        {
-            const int width = 64;
-            Texture2D tex = new Texture2D(width, 1, TextureFormat.RGBA32, false)
-            {
-                name = "RingArrowShadingRamp",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            Color32[] px = new Color32[width];
-            for (int i = 0; i < width; i++)
-            {
-                byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(dark, 1f, i / (width - 1f)) * 255f);
-                px[i] = new Color32(g, g, g, 255);
-            }
-            tex.SetPixels32(px);
-            tex.Apply(false, true);
-            return tex;
         }
 
         private static Mesh BuildArrowMesh(float headLength, float headRadius, float shaftRadius)

@@ -63,8 +63,6 @@ namespace Wildwing.Environment
         private float originalFogStart;
         private float originalFogEnd;
 
-        public float CurrentHeadwindFactor => currentHeadwindFactor;
-
         public float DistanceToBorder
         {
             get
@@ -414,8 +412,6 @@ namespace Wildwing.Environment
 
                     int b0Next = r0Base + i + 1;
                     int t0Next = r0Top + i + 1;
-                    int b1Next = r1Base + i + 1;
-                    int t1Next = r1Top + i + 1;
 
                     // Conectar cara vertical exterior del anillo
                     triangles[t++] = b0; triangles[t++] = t0; triangles[t++] = b0Next;

@@ -34,8 +34,6 @@ namespace Wildwing.Environment.Vegetation
         public bool enabledAtRuntime = true;
         [Tooltip("Escenas en las que se genera (vacío = todas las que tengan terreno).")]
         public string[] sceneNames = { "Wildwing" };
-        [Tooltip("Objetos raíz de vegetación antigua (GameObjects) que se ocultan al generar la nueva.")]
-        public string[] legacyRootsToHide = { "Trees" };
         [Tooltip("Semilla: el mismo valor genera siempre el mismo bosque.")]
         public int seed = 1234;
 
@@ -65,7 +63,7 @@ namespace Wildwing.Environment.Vegetation
         public float sinkIntoGround = 0.25f;
 
         [Header("Agua")]
-        [Tooltip("Nivel del agua si no hay WaterBody en la escena.")]
+        [Tooltip("Nivel del agua (m).")]
         public float fallbackWaterLevel = 125f;
         [Tooltip("Metros por encima del agua sin vegetación (orilla).")]
         public float shoreMargin = 2.5f;

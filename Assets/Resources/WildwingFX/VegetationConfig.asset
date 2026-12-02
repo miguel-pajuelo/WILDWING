@@ -15,8 +15,6 @@ MonoBehaviour:
   enabledAtRuntime: 1
   sceneNames:
   - Wildwing
-  legacyRootsToHide:
-  - Trees
   seed: 1234
   prototypes:
   - prefab: {fileID: 7573243248953728172, guid: 4ed38895141ae804da5a4bd9f0793204, type: 3}

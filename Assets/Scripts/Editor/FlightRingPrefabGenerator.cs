@@ -91,7 +91,6 @@ namespace Wildwing.Editor
         }
 
         [MenuItem("Wildwing/Aros de Vuelo/Crear Nueva Ruta de Aros en Escena", false, 101)]
-        [MenuItem("Wildwing/Crear Nueva Ruta de Aros (Spline)", false, 35)]
         public static void CreateNewCourseInScene()
         {
             AutoEnsurePrefabs();

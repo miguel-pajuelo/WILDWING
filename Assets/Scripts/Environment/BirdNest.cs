@@ -38,11 +38,9 @@ namespace Wildwing.Environment
         public ParticleSystem eggSpawnParticles;
 
         private Vector3[] baseScales;
-        private bool isInitialized = false;
 
         public int UnlockedEggsCount => unlockedEggs;
         public int MaxEggs => (eggObjects != null && eggObjects.Count > 0) ? eggObjects.Count : 4;
-        public bool IsNestFull => unlockedEggs >= MaxEggs;
 
         private void Awake()
         {
@@ -74,7 +72,6 @@ namespace Wildwing.Environment
             CacheEggReferences();
             CacheBaseScales();
             EnsureSpawnParticles();
-            isInitialized = true;
         }
 
         private void CacheEggReferences()

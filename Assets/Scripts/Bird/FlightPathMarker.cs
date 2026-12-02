@@ -103,7 +103,7 @@ public class FlightPathMarker : MonoBehaviour
 
         // Sombreado "horneado": una rampa de gris a blanco que el cono muestrea según hacia dónde mira cada cara.
         // Da aspecto 3D con el shader Unlit (siempre incluido en builds), sin depender de la iluminación de la escena.
-        shadingTexture = BuildShadingRamp(shadowBrightness);
+        shadingTexture = BuildShadingRamp(shadowBrightness, "ArrowShadingRamp");
         arrowMaterial = UrpMaterialUtil.CreateTransparentUnlit(arrowColor, shadingTexture);
         if (arrowMaterial == null) return;
 
@@ -111,12 +111,12 @@ public class FlightPathMarker : MonoBehaviour
         CreatePart("Arrow3D", arrowMesh, arrowMaterial, Vector3.one, Vector3.zero);
     }
 
-    private static Texture2D BuildShadingRamp(float dark)
+    internal static Texture2D BuildShadingRamp(float dark, string textureName)
     {
         const int width = 64;
         Texture2D tex = new Texture2D(width, 1, TextureFormat.RGBA32, false)
         {
-            name = "ArrowShadingRamp",
+            name = textureName,
             wrapMode = TextureWrapMode.Clamp,
             filterMode = FilterMode.Bilinear
         };

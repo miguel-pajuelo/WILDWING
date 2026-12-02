@@ -181,8 +181,6 @@ public class BirdCameraFollow : MonoBehaviour
     }
 
     [Header("Head Tracking Móvil en 2º Plano (HyperIMU UDP)")]
-    [Tooltip("Escucha paquetes UDP de la app HyperIMU del móvil para mover la cabeza en tiempo real mientras el móvil está en las gafas.")]
-    [SerializeField] private bool enableHyperIMU = true;
     [Tooltip("Puerto UDP en el que escucha los sensores de HyperIMU.")]
     [SerializeField] private int hyperImuPort = 5555;
     [Tooltip("Sensibilidad del giroscopio de HyperIMU.")]
@@ -227,8 +225,6 @@ public class BirdCameraFollow : MonoBehaviour
     public float IPD => ipd;
     public float LookYaw => lookYaw;
     public float LookPitch => lookPitch;
-    public HyperImuOrientation CurrentOrientation => hyperImuOrientation;
-    public Vector3 LatestHyperImuReading => latestHyperImuReading;
     public bool IsReceivingHyperIMU => (hyperImuPacketCount > 0 && timeSinceLastLookInput < 1.0f);
     public static BirdCameraFollow Instance { get; private set; }
 
@@ -313,7 +309,6 @@ public class BirdCameraFollow : MonoBehaviour
             hasGyro = true;
         }
 
-        enableHyperIMU = true;
         if (hyperImuPort <= 0) hyperImuPort = 5555;
 
         if (sideBySideVR)
@@ -337,7 +332,6 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void StartHyperIMU()
     {
-        enableHyperIMU = true;
         if (hyperImuPort <= 0) hyperImuPort = 5555;
         if (hyperImuRunning) return;
         try
@@ -946,7 +940,7 @@ public class BirdCameraFollow : MonoBehaviour
             hasLookInput = true;
         }
         // 2) Prioridad 2: Si no hay iVRy, pero hay HyperIMU por UDP (móvil sin iVRy)
-        else if (enableHyperIMU && (hasHyperImu || hyperImuPacketCount > 0))
+        else if (hasHyperImu || hyperImuPacketCount > 0)
         {
             if (hasHyperImu)
             {
@@ -1155,10 +1149,6 @@ public class BirdCameraFollow : MonoBehaviour
         }
 
         Vector3 result = focusPoint + offset * collisionDistanceFactor;
-
-        // El agua solo tiene un trigger (ignorado arriba): no dejar que la cámara se meta bajo la superficie.
-        var water = Wildwing.Environment.WaterBody.Instance;
-        if (water != null) result.y = Mathf.Max(result.y, water.waterLevel + collisionRadius);
 
         return result;
     }

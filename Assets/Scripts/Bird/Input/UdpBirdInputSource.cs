@@ -27,7 +27,7 @@ public class UdpBirdInputSource : BirdInputSource
     private const int MaxPinLength = 8;
     private static readonly string[] SecurityStates = { "CALIB", "LOCKED", "HOLDING", "DENIED", "GRANTED" };
 
-    /// <summary>Estado de la clave gestual que manda Python (campo "sec" del protocolo).</summary>
+    /// <summary>Estado de la clave de seguridad (puntero de color + teclado virtual) que manda Python (campo "sec" del protocolo).</summary>
     public struct SecurityInfo
     {
         /// <summary>CALIB, LOCKED, HOLDING, DENIED, GRANTED, o vacío si Python no usa clave o no llegan datos.</summary>
@@ -40,13 +40,9 @@ public class UdpBirdInputSource : BirdInputSource
         public bool IsGranted => State == "GRANTED";
     }
 
-    /// <summary>Si es false, no se engancha solo al pájaro al darle a Play (queda solo el teclado).</summary>
-    public static bool AutoAttach = true;
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AttachToBirds()
     {
-        if (!AutoAttach) return;
         BirdController[] birds = FindObjectsByType<BirdController>();
         if (birds.Length > 0) VisionProcessLauncher.EnsureExists(); // arranca run_control.py (VisionLaunchConfig)
         foreach (BirdController bird in birds)
@@ -149,7 +145,7 @@ public class UdpBirdInputSource : BirdInputSource
         get { lock (stateLock) return latestFlapAim; }
     }
 
-    /// <summary>Estado de la clave gestual del último paquete (vacío si no llegan datos).</summary>
+    /// <summary>Estado de la clave de seguridad del último paquete (vacío si no llegan datos).</summary>
     public SecurityInfo Security
     {
         get { lock (stateLock) return HasFreshData() ? latestSecurity : default; }
@@ -332,7 +328,7 @@ public class UdpBirdInputSource : BirdInputSource
         public string gesture = "NONE";
         public float flap_power = float.NaN;  // opcional: si falta, aletazo a fuerza 1
         public float flap_aim = -1f;          // opcional: si falta, dirección normal
-        public string sec = "";               // opcional: estado de la clave gestual (CALIB/LOCKED/HOLDING/DENIED/GRANTED)
+        public string sec = "";               // opcional: estado de la clave de seguridad (CALIB/LOCKED/HOLDING/DENIED/GRANTED)
         public int sec_n;                     // dígitos introducidos
         public int sec_len;                   // longitud de la clave
         public float sec_hold;                // progreso del dígito que se mantiene [0, 1]

@@ -22,7 +22,7 @@ public class VisionStartGate : MonoBehaviour
     /// <summary>True mientras se muestra el panel de seguridad (VisionHud oculta su recuadro).</summary>
     public static bool IsSecurityScreenVisible { get; private set; }
 
-    [Tooltip("Exigir la clave gestual antes de jugar (no se puede saltar).")]
+    [Tooltip("Exigir la clave de seguridad (puntero de color + teclado virtual) antes de jugar (no se puede saltar).")]
     public bool requireSecurity = true;
     [Tooltip("Tras la clave, esperar a que la cámara vea al jugador.")]
     public bool waitForPlayer = true;
@@ -56,7 +56,7 @@ public class VisionStartGate : MonoBehaviour
     private void Start()
     {
         Debug.Log(requireSecurity
-            ? "[Seguridad] Juego bloqueado hasta introducir la clave gestual."
+            ? "[Seguridad] Juego bloqueado hasta introducir la clave de seguridad."
             : "[Visión] Juego en pausa hasta que la cámara detecte al jugador.");
     }
 
@@ -245,7 +245,7 @@ public class VisionStartGate : MonoBehaviour
         UdpBirdInputSource.SecurityInfo security = source != null ? source.Security : default;
         VisionProcessLauncher launcher = VisionProcessLauncher.Instance;
 
-        FillRect(area, new Color(0.02f, 0.03f, 0.05f, 0.92f));
+        VisionHud.FillRect(area, new Color(0.02f, 0.03f, 0.05f, 0.92f));
 
         float width = Mathf.Min(area.width * 0.86f, 960f);
         float x = area.x + (area.width - width) * 0.5f;
@@ -265,11 +265,11 @@ public class VisionStartGate : MonoBehaviour
         float videoHeight = Mathf.Min(width / aspect, area.height * 0.5f);
         float videoWidth = videoHeight * aspect;
         Rect videoRect = new Rect(x + (width - videoWidth) * 0.5f, y, videoWidth, videoHeight);
-        FillRect(videoRect, Color.black);
+        VisionHud.FillRect(videoRect, Color.black);
         Color accent = StatusColor(security);
         if (hud != null && hud.HasFreshVideo) GUI.DrawTexture(videoRect, hud.VideoTexture, ScaleMode.ScaleToFit, false);
         else GUI.Label(videoRect, CameraPlaceholder(launcher), textStyle);
-        Outline(videoRect, accent, 3f);
+        VisionHud.Outline(videoRect, accent, 3f);
         y = videoRect.yMax + width * 0.025f;
 
         // Casillas de la clave (no se muestran los dígitos, solo cuántos van)
@@ -280,17 +280,17 @@ public class VisionStartGate : MonoBehaviour
         for (int i = 0; i < length; i++)
         {
             Rect r = new Rect(slotsX + i * (slot + gap), y, slot, slot);
-            FillRect(r, new Color(1f, 1f, 1f, 0.08f));
+            VisionHud.FillRect(r, new Color(1f, 1f, 1f, 0.08f));
             if (i < security.Entered)
             {
-                FillRect(new Rect(r.x + slot * 0.18f, r.y + slot * 0.18f, slot * 0.64f, slot * 0.64f), accent);
+                VisionHud.FillRect(new Rect(r.x + slot * 0.18f, r.y + slot * 0.18f, slot * 0.64f, slot * 0.64f), accent);
             }
             else if (i == security.Entered && security.State == "HOLDING")
             {
                 float h = slot * security.Hold;
-                FillRect(new Rect(r.x, r.yMax - h, r.width, h), new Color(Amber.r, Amber.g, Amber.b, 0.6f));
+                VisionHud.FillRect(new Rect(r.x, r.yMax - h, r.width, h), new Color(Amber.r, Amber.g, Amber.b, 0.6f));
             }
-            Outline(r, i == security.Entered && security.State != "DENIED" ? Color.white : new Color(1f, 1f, 1f, 0.35f), 2f);
+            VisionHud.Outline(r, i == security.Entered && security.State != "DENIED" ? Color.white : new Color(1f, 1f, 1f, 0.35f), 2f);
         }
         y += slot + width * 0.02f;
 
@@ -313,7 +313,7 @@ public class VisionStartGate : MonoBehaviour
     {
         switch (security.State)
         {
-            case "CALIB": return Amber;
+            case "CALIB":
             case "HOLDING": return Amber;
             case "DENIED": return Red;
             case "GRANTED": return Green;
@@ -355,7 +355,7 @@ public class VisionStartGate : MonoBehaviour
         float height = width * 0.32f;
         EnsureStyles(width);
         Rect panel = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
-        FillRect(panel, new Color(0f, 0f, 0f, 0.7f));
+        VisionHud.FillRect(panel, new Color(0f, 0f, 0f, 0.7f));
 
         bool starting = VisionProcessLauncher.Instance != null
                         && VisionProcessLauncher.Instance.State == VisionProcessLauncher.LaunchState.Starting
@@ -371,21 +371,5 @@ public class VisionStartGate : MonoBehaviour
         if (allowKeyboardSkip)
             GUI.Label(new Rect(panel.x + 16, panel.y + panel.height * 0.72f, panel.width - 32, panel.height * 0.2f),
                       "[Enter] jugar con el teclado", textStyle);
-    }
-
-    private static void FillRect(Rect rect, Color color)
-    {
-        Color previous = GUI.color;
-        GUI.color = color;
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-        GUI.color = previous;
-    }
-
-    private static void Outline(Rect rect, Color color, float thickness)
-    {
-        FillRect(new Rect(rect.x, rect.y, rect.width, thickness), color);
-        FillRect(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
-        FillRect(new Rect(rect.x, rect.y, thickness, rect.height), color);
-        FillRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
     }
 }

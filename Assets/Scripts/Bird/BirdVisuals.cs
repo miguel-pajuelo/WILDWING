@@ -65,8 +65,6 @@ public class BirdVisuals : MonoBehaviour
     [SerializeField] private float[] glideFlapCountWeights = { 0.40f, 0.35f, 0.25f };
     [Tooltip("Velocidad de los aleteos al planear (1 = velocidad original). Más bajo = más pausado.")]
     [SerializeField] private float glideFlapSpeed = 0.75f;
-    [Tooltip("Cuánto hace subir cada uno de esos aleteos comparado con un aletazo normal (0.4 = 40%). 0 = solo visual.")]
-    [Range(0f, 1f)] [SerializeField] private float glideFlapLift = 0.4f;
 
     [Header("Movimiento del cuerpo")]
     [Tooltip("Cuánto sube y baja el cuerpo con cada aleteo (metros).")]

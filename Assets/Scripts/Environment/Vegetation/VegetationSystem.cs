@@ -150,7 +150,6 @@ namespace Wildwing.Environment.Vegetation
             }
 
             Generate();
-            HideLegacyVegetation();
             LogImpostorSource();
         }
 
@@ -193,17 +192,6 @@ namespace Wildwing.Environment.Vegetation
                 if (p.impostorCaptured) captured++; else painted++;
             }
             Debug.Log($"[Wildwing] Impostores de árboles lejanos: {captured} fotografiados del modelo real, {painted} pintados (respaldo).", this);
-        }
-
-        private void HideLegacyVegetation()
-        {
-            if (config.legacyRootsToHide == null) return;
-            foreach (string rootName in config.legacyRootsToHide)
-            {
-                if (string.IsNullOrEmpty(rootName)) continue;
-                GameObject legacy = GameObject.Find(rootName);
-                if (legacy != null) legacy.SetActive(false);
-            }
         }
 
         // ------------------------------------------------------------------ prototipos
@@ -751,7 +739,7 @@ namespace Wildwing.Environment.Vegetation
             cellsZ = Mathf.CeilToInt(size.z / cellSize);
             cells = new Cell[cellsX, cellsZ];
 
-            float water = WaterBody.Instance != null ? WaterBody.Instance.waterLevel : config.fallbackWaterLevel;
+            float water = config.fallbackWaterLevel;
             float maxHeight = terrainOrigin.y + td.bounds.max.y;
 
             int maskRes;

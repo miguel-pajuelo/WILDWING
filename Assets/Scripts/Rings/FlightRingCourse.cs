@@ -99,11 +99,6 @@ namespace Wildwing.Rings
         private BirdController cachedBird;
 
         public CourseState State => state;
-        public bool IsCourseActive => state == CourseState.InProgress;
-        public int CurrentRingIndex => currentRingIndex;
-        public float RemainingTime => remainingTime;
-        public float ElapsedTime => elapsedTime;
-        public int TotalRingsCount => rings.Count;
         /// <summary>Aros a cruzar tras el verde de salida (el contador del HUD va de 1 a este valor).</summary>
         public int RingsAfterStart => Mathf.Max(0, rings.Count - 1);
 

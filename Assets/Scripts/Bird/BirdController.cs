@@ -81,10 +81,6 @@ public class BirdController : MonoBehaviour
     [Tooltip("Gravedad reducida durante la asistencia de despegue (m/s²).")]
     [SerializeField] private float groundAssistGravity = 5f;
 
-    [Header("Agua")]
-    [Tooltip("Altura mínima (m) del pájaro sobre el nivel del agua (WaterBody). Por debajo se trata como superficie sólida.")]
-    [SerializeField] private float waterSurfaceClearance = 0.3f;
-
     [Header("Picado")]
     [Tooltip("Lo rápido (1/s) que el picado anula la velocidad de subida. Independiente del paso de física.")]
     [SerializeField] private float diveClimbDamping = 25f;
@@ -144,10 +140,6 @@ public class BirdController : MonoBehaviour
     [SerializeField] private float flapImpulse = 2.5f;
     [Tooltip("Multiplicador de lo que sube el pájaro con cada aletazo (solo afecta a la subida, no al avance).")]
     [SerializeField] private float flapLiftMultiplier = 3f;
-    [Tooltip("Parte del aletazo (0..1) durante la que empuja (el golpe de ala hacia abajo).")]
-    [Range(0.1f, 1f)] [SerializeField] private float flapPushFraction = 0.6f;
-    [Tooltip("Tiempo máximo (s) en el que se aplica todo el empuje de un aletazo. Más bajo = coge la velocidad de subida casi al instante.")]
-    [SerializeField] private float maxFlapPushTime = 0.15f;
     [Tooltip("Velocidad máxima de subida (m/s), x Climb Multiplier.")]
     [SerializeField] private float maxClimbRate = 4.5f;
     [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más bajo = subida más suave y prolongada.")]
@@ -173,8 +165,6 @@ public class BirdController : MonoBehaviour
     private bool isFlapping;
     private float flapProgress;   // 0..1 dentro del aletazo actual
     private int queuedFlaps;
-    private float flapPushTimeLeft;
-    private float pushDuration = 1f;
     private float pushStrength = 1f;
     private float flapThrustScale = 1f;   // dirección del aletazo actual (1 = normal)
     private float flapLiftScale = 1f;
@@ -195,8 +185,6 @@ public class BirdController : MonoBehaviour
     public float GroundAssistTimer => groundAssistTimer;
     /// <summary>Gravedad reducida (m/s²) que se aplica durante la asistencia de despegue.</summary>
     public float GroundAssistGravity => groundAssistGravity;
-    /// <summary>¿Está posado/rozando la superficie del agua?</summary>
-    public bool IsOnWater { get; private set; }
     /// <summary>Aceleración de avance en el último paso (m/s²). Positiva = ganando velocidad.</summary>
     public float Acceleration { get; private set; }
     /// <summary>Ángulo de la trayectoria por planeo/picado (positivo = hacia abajo).</summary>
@@ -207,8 +195,6 @@ public class BirdController : MonoBehaviour
     public float BrakePitch => brakePitch;
     /// <summary>¿Está el pájaro ejecutando la maniobra de freno aerodinámico?</summary>
     public bool IsBraking => CurrentInput.Brake > 0.1f;
-    /// <summary>0..1: cuánto se ha "empinado" la subida por aletear seguido.</summary>
-    public float ClimbSteepness => climbSteepness;
     /// <summary>Velocidad vertical extra por los aletazos (m/s, positiva = subiendo).</summary>
     public float ClimbVelocity { get; private set; }
     public BirdInput CurrentInput { get; private set; }
@@ -256,19 +242,6 @@ public class BirdController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Empuje de un aleteo (hacia arriba y hacia delante).
-    /// strength: 1 = aletazo normal, 0.4 = un 40% (p. ej. los aleteos sueltos al planear).
-    /// cycleDuration: lo que dura ese aleteo; empuja durante la parte flapPushFraction.
-    /// </summary>
-    public void AddLift(float strength, float cycleDuration)
-    {
-        if (CurrentInput.Dive >= 0.5f) return; // en picado no se aletea
-        pushStrength = Mathf.Max(0f, strength);
-        pushDuration = Mathf.Clamp(cycleDuration * flapPushFraction, 0.02f, Mathf.Max(0.02f, maxFlapPushTime));
-        flapPushTimeLeft = pushDuration;
-    }
-
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -303,9 +276,6 @@ public class BirdController : MonoBehaviour
         // Frenar anula el picado (no se puede plegar alas y frenar a la vez)
         if (input.Brake > 0.3f) input.Dive = 0f;
         CurrentInput = input;
-
-        // Superficie del agua: el agua no tiene collider sólido, así que se trata aquí como si fuera suelo.
-        UpdateWaterSurface();
 
         // Gestión de colisión y asistencia de gravedad (5 m/s² durante 8s tras tocar el suelo)
         if (isTouchingSomething)
@@ -360,13 +330,6 @@ public class BirdController : MonoBehaviour
 
             flapForwardThrust = flapForwardImpulse * momentumMult * pushStrength * flapThrustScale * strokePower * 1.6f;
             liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * pushStrength * flapLiftScale * strokePower * 1.6f;
-        }
-        else if (flapPushTimeLeft > 0f)
-        {
-            float pushFraction = Mathf.Min(dt, flapPushTimeLeft) / dt; // para aleteos asistidos externos
-            flapPushTimeLeft -= dt;
-            flapForwardThrust = flapForwardImpulse * momentumMult * pushStrength / pushDuration * pushFraction;
-            liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * pushStrength / pushDuration * pushFraction;
         }
 
         // Alas abiertas aleteando dan empuje de crucero; planeando, en picado o frenando no.
@@ -476,24 +439,6 @@ public class BirdController : MonoBehaviour
         debugAcceleration = Acceleration;
         debugClimbVelocity = ClimbVelocity;
         isTouchingSomething = false;
-    }
-
-    private void UpdateWaterSurface()
-    {
-        IsOnWater = false;
-        Wildwing.Environment.WaterBody water = Wildwing.Environment.WaterBody.Instance;
-        if (water == null) return;
-
-        float minY = water.waterLevel + waterSurfaceClearance;
-        Vector3 pos = rb.position;
-        if (pos.y > minY) return;
-
-        // Mantenerlo sobre la superficie y anular la caída; cuenta como "tocar algo" (despegue, enderezar morro...).
-        pos.y = minY;
-        rb.position = pos;
-        if (rb.linearVelocity.y < 0f) rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-        IsOnWater = true;
-        isTouchingSomething = true;
     }
 
     private void UpdateFlapState(BirdInput input, float dt)

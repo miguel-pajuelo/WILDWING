@@ -162,8 +162,7 @@ namespace Wildwing.Environment
             Vector3 origin = terrain.GetPosition();
             Vector3 size = td.size;
 
-            WaterBody waterBody = WaterBody.Instance != null ? WaterBody.Instance : FindAnyObjectByType<WaterBody>();
-            float water = waterBody != null ? waterBody.waterLevel : config.fallbackWaterLevel;
+            float water = config.fallbackWaterLevel;
 
             List<River> rivers = FindRivers(td, origin, size, water);
             if (rivers.Count == 0)
@@ -189,8 +188,8 @@ namespace Wildwing.Environment
                 if (tc != null) tc.terrainData = carvedData;
             }
 
-            Material material = CreateRiverMaterial(waterBody);
-            int layer = waterBody != null ? waterBody.gameObject.layer : gameObject.layer;
+            Material material = CreateRiverMaterial();
+            int layer = gameObject.layer;
 
             for (int i = 0; i < rivers.Count; i++)
             {
@@ -618,24 +617,12 @@ namespace Wildwing.Environment
         /// Copia del material de agua del lago (mismo aspecto) con menos espuma de orilla: el lago la pinta hasta 3 m de
         /// profundidad y un río de 1,5 m quedaría blanco de orilla a orilla.
         /// </summary>
-        private Material CreateRiverMaterial(WaterBody waterBody)
+        private Material CreateRiverMaterial()
         {
-            Material source = null;
-            if (waterBody != null)
-            {
-                foreach (Renderer r in waterBody.GetComponentsInChildren<Renderer>())
-                    if (r.sharedMaterial != null) { source = r.sharedMaterial; break; }
-            }
-
-            Material m;
-            if (source != null) m = new Material(source);
-            else
-            {
-                Shader shader = Shader.Find("Wildwing/URP_StylizedWater");
-                m = shader != null
-                    ? new Material(shader)
-                    : UrpMaterialUtil.CreateTransparentUnlit(new Color(0.16f, 0.45f, 0.6f, 0.8f));
-            }
+            Shader shader = Shader.Find("Wildwing/URP_StylizedWater");
+            Material m = shader != null
+                ? new Material(shader)
+                : UrpMaterialUtil.CreateTransparentUnlit(new Color(0.16f, 0.45f, 0.6f, 0.8f));
             if (m == null) return null;
             m.name = "River Water";
             if (m.HasProperty("_FoamDistance")) m.SetFloat("_FoamDistance", config.foamDistance);
