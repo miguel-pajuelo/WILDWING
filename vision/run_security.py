@@ -16,7 +16,6 @@ Controles:
   [C]: Cambiar entre índice de cámara (0 y 1)
 """
 
-import sys
 import time
 import argparse
 import traceback

@@ -8,32 +8,12 @@ from typing import Optional
 from .gestures import ControlOutput
 from .protocol import DEFAULT_HOST, DEFAULT_PORT, ControlPacketStream, SecurityStatus, encode_packet
 
-# SecurityState (security_fsm) -> valor de "sec" en el protocolo
-_WIRE_SECURITY_STATE = {
-    "LOCKED": "LOCKED",
-    "DIGIT_HOLDING": "HOLDING",
-    "ACCESS_DENIED": "DENIED",
-    "ACCESS_GRANTED": "GRANTED",
-}
-
-
-def security_status_from(decoder) -> SecurityStatus:
-    """Resume el estado de un SecuritySequenceDecoder para mandarlo a Unity."""
-    length = decoder.pin_length
-    return SecurityStatus(
-        state=_WIRE_SECURITY_STATE[decoder.state.name],
-        entered=min(len(decoder.entered_pin), length),
-        length=length,
-        hold=decoder.hold_progress,
-    )
-
 
 class UdpControlSender:
     def __init__(self, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT):
         self.address = (host, port)
         self.stream = ControlPacketStream()
         self.sent = 0
-        self.errors = 0
         # Estado de la clave que acompaña a todos los paquetes (None = sin sistema de seguridad).
         self.security: Optional[SecurityStatus] = None
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -68,7 +48,7 @@ class UdpControlSender:
             self.sent += 1
         except OSError:
             # Windows avisa con ConnectionReset si el puerto de destino estaba cerrado: se ignora.
-            self.errors += 1
+            pass
 
     def close(self) -> None:
         self._sock.close()

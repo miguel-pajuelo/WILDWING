@@ -8,7 +8,6 @@ from .. import config
 
 
 class SecurityState(Enum):
-    # El .name lo usa udp_sender.py (LOCKED/HOLDING/GRANTED/DENIED)
     LOCKED = "BLOQUEADO"
     DIGIT_HOLDING = "MANTENIENDO TECLA"
     ACCESS_GRANTED = "ACCESO PERMITIDO"

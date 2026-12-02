@@ -4,7 +4,7 @@ las casillas de la clave, el puntero y los avisos. Solo texto ASCII (las fuentes
 no pintan tildes ni eñes). Los tamaños se escalan con el ancho del fotograma (base 1280 px).
 """
 
-from typing import Optional, Tuple
+from typing import Tuple
 
 import cv2
 import numpy as np
@@ -34,7 +34,7 @@ class SecurityHudRenderer:
 
     def draw(self, frame: np.ndarray, view: SecurityView, fps: float) -> np.ndarray:
         out = frame.copy()
-        h, w = out.shape[:2]
+        w = out.shape[1]
         self._k = max(0.35, w / BASE_WIDTH)
         accent = self._accent(view)
 
@@ -92,7 +92,7 @@ class SecurityHudRenderer:
     # ------------------------------------------------------------------ bloques
 
     def _draw_top_bar(self, img: np.ndarray, fps: float, accent: Color) -> None:
-        h, w = img.shape[:2]
+        w = img.shape[1]
         bar = self._s(54)
         self._blend_rect(img, 0, 0, w, bar, (20, 20, 20), 0.55)
         cv2.line(img, (0, bar), (w, bar), accent, self._s(3))
@@ -145,10 +145,7 @@ class SecurityHudRenderer:
 
         if view.message:
             self._text(img, view.message, (w // 2, by - self._s(36) if by > self._s(110) else y0 + bar_h + self._s(40)),
-                       1.0, color if color != WHITE else WHITE, 2)
-
-    def _key_label(self, key: str) -> str:
-        return key
+                       1.0, color, 2)
 
     def _draw_keypad(self, img: np.ndarray, view: SecurityView) -> None:
         pressed_flash = view.pressed_key is not None and view.pressed_age < FLASH_SECONDS
@@ -169,7 +166,7 @@ class SecurityHudRenderer:
             border = AMBER if key in ("C", "<") else WHITE
             cv2.rectangle(img, (x, y), (x + kw, y + kh), border, self._s(2), cv2.LINE_AA)
             scale = max(0.5, min(kw, kh) / (self._k * 52.0))
-            self._text(img, self._key_label(key), (x + kw // 2, y + kh // 2), scale, WHITE, 3)
+            self._text(img, key, (x + kw // 2, y + kh // 2), scale, WHITE, 3)
 
             if key == view.hover_key and view.hold_progress > 0:
                 p = float(np.clip(view.hold_progress, 0.0, 1.0))
@@ -179,7 +176,7 @@ class SecurityHudRenderer:
                 cv2.ellipse(img, c, (r, r), -90, 0, 360 * p, GREEN if p >= 1.0 else AMBER, self._s(6), cv2.LINE_AA)
 
     def _draw_slots(self, img: np.ndarray, view: SecurityView, accent: Color) -> None:
-        h, w = img.shape[:2]
+        w = img.shape[1]
         n = max(1, view.length)
         slot = self._s(46)
         gap = self._s(16)
@@ -198,13 +195,8 @@ class SecurityHudRenderer:
     def _draw_banner(self, img: np.ndarray, view: SecurityView, accent: Color) -> None:
         if view.state == CALIB:
             return      # el mensaje de calibracion ya va junto al recuadro
-        h, w = img.shape[:2]
-        if view.state == DENIED:
-            text = "CLAVE INCORRECTA - VUELVES AL INICIO"
-        elif view.state == GRANTED:
-            text = "ACCESO CONCEDIDO"
-        else:
-            text = view.message
+        w = img.shape[1]
+        text = view.message
         if not text:
             return
         y = self._s(54) + self._s(16) + self._s(46) + self._s(48)

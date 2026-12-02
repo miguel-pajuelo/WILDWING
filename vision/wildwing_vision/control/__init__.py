@@ -1,5 +1,5 @@
 """
-Control del pájaro por visión (en desarrollo).
+Control del pájaro por visión.
 
 Aquí va lo que convierte la cámara en órdenes de vuelo:
     - tracker corporal con bounding box,

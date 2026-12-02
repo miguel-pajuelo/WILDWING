@@ -122,7 +122,6 @@ class ArmFeatures:
     span: float = 0.0                 # distancia horizontal entre muñecas (sw)
     height: float = 0.0               # altura media de las muñecas respecto a los hombros (sw)
     height_diff: float = 0.0          # > 0 si la mano derecha (de la pantalla) está más baja (sw)
-    tilt_deg: float = 0.0             # mismo desnivel expresado como ángulo (solo informativo)
     vertical_speed: float = 0.0       # sw/s, > 0 subiendo
     hand_ratio: Optional[float] = None  # distancia pulgar-meñique / largo de la mano (None = no se ve)
 
@@ -328,7 +327,6 @@ class ArmFeatureExtractor:
 
         span = self._right[0] - self._left[0]
         height_diff = self._left[1] - self._right[1]
-        tilt = math.degrees(math.atan2(height_diff, max(span, 1e-6)))
 
         return ArmFeatures(
             tracking=True,
@@ -338,7 +336,6 @@ class ArmFeatureExtractor:
             span=span,
             height=height,
             height_diff=height_diff,
-            tilt_deg=tilt,
             vertical_speed=self._speed,
             hand_ratio=self._hand_ratio,
         )

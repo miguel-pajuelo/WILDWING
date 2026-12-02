@@ -47,7 +47,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--model", type=int, default=0, choices=(0, 1, 2),
                         help="complejidad de MediaPipe Pose: 0 = rápido, 2 = preciso")
-    parser.add_argument("--skip-security", action="store_true", help="saltar la clave gestual")
+    parser.add_argument("--skip-security", action="store_true", help="saltar la clave de seguridad (puntero de color + teclado virtual)")
     parser.add_argument("--video-fps", type=float, default=12.0,
                         help="FPS máximos de la vista previa enviada a Unity (cada imagen se decodifica en el hilo "
                              "principal de Unity: más FPS = más carga para el juego y el visor VR)")
@@ -60,7 +60,7 @@ def main() -> int:
     parser.add_argument("--parent-pid", type=int, default=0,
                         help="PID de Unity: si se cierra, este programa también (lo pasa Unity al lanzarlo)")
     parser.add_argument("--stdin-commands", action="store_true",
-                        help="leer teclas por la entrada estándar, una por línea (R, B, M...): así Unity "
+                        help="leer teclas por la entrada estándar, una por línea (R y B): así Unity "
                              "reenvía el teclado cuando no hay ventana de OpenCV")
     args = parser.parse_args()
     watchdog = ParentWatchdog(args.parent_pid) if args.parent_pid > 0 else None

@@ -14,18 +14,21 @@ se procesa en Python y el resultado se envía al juego.
 
 ```
 vision/
-├── run_control.py             # Punto de entrada: clave gestual + control del pájaro con la cámara → Unity
-├── run_security.py            # Solo el sistema de seguridad (clave gestual)
+├── run_control.py             # Punto de entrada: clave con puntero de color + control del pájaro con la cámara → Unity
+├── run_security.py            # Solo el sistema de seguridad (puntero de color + teclado virtual)
 ├── run_calibration.py         # Calibración de la cámara con fotos de un damero
 ├── requirements.txt
 ├── calibration/
 │   └── camera_intrinsics.json # Resultado: matriz K, distorsión y errores de nuestra webcam
 ├── wildwing_vision/           # Paquete Python
-│   ├── config.py              # Parámetros comunes (cámara, piel, clave, MediaPipe)
+│   ├── config.py              # Parámetros comunes (cámara, calibración y seguimiento del color, teclado, clave y tiempos)
 │   ├── calibration/           # Calibración: esquinas, calibrateCamera, elección de modelo, Undistorter
 │   ├── security/              # Sistema de seguridad
-│   │   ├── hand_detector.py   #   Conteo de dedos (visión clásica o MediaPipe)
-│   │   ├── security_fsm.py    #   Decodificador de la secuencia de 4 patrones
+│   │   ├── color_tracker.py   #   Calibración del color del puntero y seguimiento (HSV + contornos + momentos)
+│   │   ├── keypad.py          #   Teclado numérico virtual: geometría y tecla bajo el puntero
+│   │   ├── security_fsm.py    #   Máquina de estados de la clave (pulsación por permanencia)
+│   │   ├── session.py         #   Sesión: calibración + puntero + teclado + FSM, un paso por fotograma
+│   │   ├── view.py            #   Lo que hay que dibujar (contrato entre la sesión y el HUD)
 │   │   └── hud_renderer.py    #   HUD del sistema de seguridad
 │   └── control/               # Control del pájaro
 │       ├── pose_tracker.py    #   MediaPipe Pose: hombros, codos, muñecas + bounding box
@@ -33,6 +36,8 @@ vision/
 │       ├── camera_stream.py   #   Captura en otro hilo (siempre el fotograma más reciente)
 │       ├── udp_sender.py      #   Envío a Unity
 │       ├── parent_watchdog.py #   Se cierra solo si Unity (el proceso que lo lanzó) desaparece
+│       ├── stdin_commands.py  #   Órdenes que manda Unity por la entrada estándar (una letra por línea)
+│       ├── win_perf.py        #   Ajustes de rendimiento en Windows (desactiva el modo eficiencia del proceso)
 │       ├── video_sender.py    #   Vista previa de la cámara (con esqueleto) para el HUD de Unity
 │       ├── control_hud.py     #   HUD: esqueleto, caja, gesto, ejes, FPS
 │       └── protocol.py        #   Mensajes UDP visión → Unity (codificar, validar, contar aletazos)
@@ -49,7 +54,7 @@ vision/
 | Dónde | Qué |
 | :--- | :--- |
 | `vision/` | Código Python de visión por ordenador y su documentación. |
-| `Assets/Scripts/Bird/Input/` (Unity) | Lado del juego que recibe el control: `BirdInputSource` y el futuro `UdpBirdInputSource`. |
+| `Assets/Scripts/Bird/Input/` (Unity) | Lado del juego que recibe el control: `BirdInputSource` y `UdpBirdInputSource`. |
 
 ### Volar con la cámara
 
@@ -59,12 +64,12 @@ vision/
 aparece en la Console de Unity con el prefijo `[Visión]`.
 
 Opciones en `Assets/Resources/WildwingFX/VisionLaunchConfig` (Inspector): arrancar o no al darle a Play,
-ruta de Python, pedir la clave gestual, abrir también la ventana de OpenCV, índice de cámara y argumentos extra.
+ruta de Python, pedir la clave de seguridad, abrir también la ventana de OpenCV, índice de cámara y argumentos extra.
 
 A mano (por ejemplo para probar sin Unity), desde `vision/` en el entorno `voi-lab`:
 
 ```bash
-python run_control.py                  # pide la clave gestual y después controla el pájaro
+python run_control.py                  # pide la clave (puntero de color + teclado virtual) y después controla el pájaro
 python run_control.py --skip-security  # directo al control
 ```
 
@@ -84,7 +89,7 @@ Dentro del juego, arriba a la derecha, se ve la cámara con tu esqueleto y debaj
 (`VisionHud`, lo añade `UdpBirdInputSource` automáticamente). Con `--no-window` no se abre la ventana de OpenCV
 y todo se ve en Unity (se sale con Ctrl+C).
 
-Teclas: `Q` salir · `L` bloquear (vuelve a pedir la clave) · `R` reiniciar gestos. Los umbrales están en
+Teclas (ventana de OpenCV): `Q` salir · `L` bloquear (vuelve a pedir la clave) · `R` reiniciar gestos. Los umbrales están en
 `GestureConfig` (`wildwing_vision/control/gestures.py`), medidos en anchuras de hombros.
 
 ### Probar la conexión con Unity (sin cámara)
@@ -123,39 +128,36 @@ Los commits de esta parte llevan el prefijo `feat(vision):` / `fix(vision):` y n
 
 ---
 
-## 🔐 Sistema de seguridad (PIN por Cuadrantes Tácticos)
+## 🔐 Sistema de seguridad (puntero de color + teclado virtual)
 
-Este módulo implementa la **puerta de acceso condicional (*gatekeeper*)** previa al simulador de vuelo en Unity. Exige que el usuario introduzca una secuencia de 4 patrones visuales correspondientes a los 4 cuadrantes interactivos de la pantalla:
-- **`[1]`** Arriba - Izquierda
-- **`[2]`** Arriba - Derecha
-- **`[3]`** Abajo - Izquierda
-- **`[4]`** Abajo - Derecha
+Es la **puerta de acceso (*gatekeeper*)** previa al simulador de vuelo en Unity. El jugador maneja un
+**teclado numérico dibujado sobre la imagen de la cámara** con un **objeto de color** (tapón de boli, pósit,
+rotulador...) que hace de puntero. Es visión clásica pura (OpenCV): umbral en HSV, morfología, contornos y momentos.
 
-### 🚀 Características Técnicas
+### Flujo (`security/session.py`)
 
-1. **Visión Clásica Pura por Cuadrantes (`MOG2 + Diferencia de Fondo + Momentos de Imagen`):**
-   * **Sustracción de Fondo Adaptativa:** Utiliza `cv2.createBackgroundSubtractorMOG2` combinado con diferencia absoluta respecto al fondo estático de referencia (`cv2.absdiff` + `cv2.threshold`).
-   * **Inmunidad Total:** Funciona de forma inmediata e independiente de fondos de madera de pino, iluminación o tono de piel.
-   * **Momentos Espaciales (`cv2.moments`):** Calcula el centroide de masa $(\bar{x}, \bar{y})$ de la mano en tiempo real y superpone una retícula táctica de seguimiento.
-   * **Recalibración Inmediata con tecla `[B]` o `[ESPACIO]`:** Permite actualizar el modelo de fondo en 1 fotograma si cambia la iluminación.
-   * **Fondo que se adapta solo:** el fondo de referencia sigue los cambios lentos de luz (`cv2.accumulateWeighted` solo donde no hay movimiento) y, si un cuadrante sigue "ocupado" 8 s seguidos (silla movida, mancha), ese trozo se toma como fondo. Al arrancar se descartan los primeros fotogramas mientras la cámara ajusta la exposición.
-   * **Resolución reducida:** la máscara se calcula a 320 px de ancho (la ocupación de un cuadrante es una proporción): unas 4-5 veces más rápido que a 1280x720. Los cuadrantes van en fracciones de la imagen, así que sirven para cualquier cámara.
-   * **Un solo cuadrante:** si hay movimiento en varios a la vez (cambio de luz, cuerpo entero) no cuenta como dígito.
-   * **MediaPipe Hands:** Disponible como detector alternativo pulsando la tecla `[M]`.
+1. **Calibración del color** (`CALIB`): se pone el objeto dentro del recuadro de la pantalla (a la derecha de la cara)
+   y se mantiene quieto `CALIB_HOLD_SECONDS` = 1 s. Se aprende su tono con un histograma de H (solo píxeles saturados,
+   tolerancia ±10). Si ese color también aparece en el resto de la imagen (más del 1 %) se pide otro objeto.
+2. **Cuenta atrás** de `KEYPAD_START_DELAY` = 3 s: se ve el teclado y el puntero, pero no se pulsa nada.
+3. **Introducir la clave** (`LOCKED` / `HOLDING`): el puntero (centroide de la mancha de color, suavizado) se deja sobre
+   cada tecla `DIGIT_HOLD_SECONDS` = 0.7 s hasta que se llena el anillo. Hay que salir de la tecla `RELEASE_SECONDS` = 0.2 s
+   antes de repetirla y se toleran pérdidas breves del puntero (`HOLD_DROPOUT_SECONDS` = 0.2 s). Las casillas
+   superiores muestran puntos, no los dígitos.
+4. **Resultado**: clave correcta → `GRANTED`. Clave incorrecta → `DENIED` durante `DENIED_DISPLAY_SECONDS` = 1.8 s y se
+   vuelve al estado inicial (0 dígitos; el color aprendido se conserva). Si hay dígitos y el puntero no aparece durante
+   `TIMEOUT_SECONDS` = 10 s, se borran.
 
-2. **Decodificador Secuencial y Máquina de Estados Finitos (FSM):**
-   * **Filtro de estabilidad temporal (antirrebote):** Requiere mantener la mano en el cuadrante 0,6 s (tiempo real, no fotogramas: cuesta lo mismo a 30 FPS que a 8 FPS; un parpadeo corto de la detección no reinicia la barra) antes de confirmar cada dígito.
-   * **Hay que soltar el cuadrante:** después de un dígito, ese cuadrante no vuelve a contar hasta que la mano sale de él (0,25 s). Una mano quieta no teclea 1-1-1-1.
-   * **Timeout de inactividad:** Si pasan más de 6 segundos sin mano en pantalla, los dígitos introducidos se borran.
-   * **Clave oculta:** las casillas muestran puntos, no los dígitos, y la consola tampoco los escribe.
-   * **Lógica de reset y error:** Si los 4 dígitos introducidos no coinciden con la clave maestra, emite un aviso visual en rojo y resetea el buffer.
+Teclado por defecto (`KEYPAD_LAYOUT`), una rejilla 2×2 de teclas grandes:
 
-3. **HUD Interactivo de Grado Aeroespacial:**
-   * 4 paneles holográficos con bordes neón, números grandes y sensores de presencia en tiempo real.
-   * Retícula táctica cibernética sobre el centroide de la mano.
-   * 4 casillas superiores dinámicas para el código PIN.
-   * Miniatura Picture-in-Picture (PiP) del sensor de movimiento en directo.
-   * **Medición de FPS instantánea incrustada en pantalla** (requisito del laboratorio).
+| | | 
+| :---: | :---: |
+| `1` | `2` |
+| `3` | `4` |
+
+La máquina de estados también entiende `C` (borrar todo) y `<` (borrar el último) si se añaden al teclado.
+Todo se calcula sobre la imagen reducida a 320 px de ancho y los rectángulos van en fracciones de la imagen, así que
+valen para cualquier cámara. El HUD muestra además los FPS (requisito del laboratorio).
 
 ---
 
@@ -172,20 +174,20 @@ pip install mediapipe==0.10.14
 python run_security.py
 ```
 
-### 3. Ejecutar el sistema completo (Seguridad + Vuelo con MediaPipe hacia Unity)
+### 3. Ejecutar el sistema completo (Seguridad + Vuelo con MediaPipe Pose hacia Unity)
 ```bash
 python run_control.py
 ```
 
 ### 4. Desde Unity (lo normal)
 Al darle a **Play**, Unity lanza `run_control.py` solo y muestra el **panel de seguridad** a pantalla completa
-(cámara con los 4 cuadrantes + casillas de la clave). El juego queda en pausa y **no se puede empezar** (ni con
+(cámara con el teclado virtual + casillas de la clave). El juego queda en pausa y **no se puede empezar** (ni con
 Enter ni si falla la cámara) hasta que Python confirma la clave correcta (`sec: "GRANTED"` en el protocolo UDP,
-ver `docs/protocolo_udp.md`). Si la clave es incorrecta se borra y se vuelve al estado inicial. Para pruebas sin
+ver `docs/protocolo_udp.md`). Si la clave es incorrecta se borra y se vuelve al estado inicial (el color del puntero se conserva). Para pruebas sin
 cámara, activar `skipSecurity` en `Assets/Resources/WildwingFX/VisionLaunchConfig`.
 
 Como Python no abre ventana propia, Unity le reenvía las teclas del panel por la entrada estándar
-(`--stdin-commands`): **`R`** borra la clave y **`B`** recalibra el fondo (con las manos fuera de los cuadrantes).
+(`--stdin-commands`): **`R`** borra la clave y **`B`** vuelve a calibrar el color del puntero.
 
 ---
 
@@ -193,23 +195,23 @@ Como Python no abre ventana propia, Unity le reenvía las teclas del panel por l
 
 | Tecla | Acción |
 | :---: | :--- |
-| **`Q`** o **`ESC`** | Salir de la aplicación y liberar la cámara. |
-| **`B`** o **`ESPACIO`** | **Recalibrar fondo:** Captura el fondo estático de referencia de la sala en 1 instante. |
-| **`R`** | **Resetear buffer:** Limpia los dígitos introducidos y reinicia la clave. |
-| **`M`** | **Alternar modo:** Cambia en caliente entre `Visión Clásica (Cuadrantes)` y `MediaPipe`. |
-| **`C`** | **Cambiar cámara:** Alterna entre el índice de cámara `0` y `1`. |
+| **`Q`** o **`ESC`** | Salir y liberar la cámara (ventana de OpenCV). |
+| **`B`** o **`ESPACIO`** | **Recalibrar el color del puntero** (durante la seguridad). |
+| **`R`** | Durante la seguridad: borrar los dígitos introducidos. Durante el vuelo: reiniciar los gestos. |
+| **`L`** | Volver a bloquear (pide la clave otra vez, conservando el color). Solo con ventana de OpenCV, durante el vuelo. |
+| **`C`** | Cambiar entre las cámaras `0` y `1`. Solo en `run_security.py`. |
+
+Desde Unity (`--stdin-commands`) solo se reenvían `R` y `B`.
 
 ---
 
 ## 🔑 Clave por Defecto
 
-La clave configurada por defecto es:
-$$\mathbf{PIN} = [3, \, 1, \, 4, \, 2]$$
+La clave configurada por defecto es `SECRET_PIN = [3, 1, 4, 2]`:
 
-1. Mueve la mano al **Cuadrante 3** (Abajo-Izq) y mantenla $\sim 0.5\text{ s}$.
-2. Mueve la mano al **Cuadrante 1** (Arriba-Izq) y mantenla $\sim 0.5\text{ s}$.
-3. Mueve la mano al **Cuadrante 4** (Abajo-Der) y mantenla $\sim 0.5\text{ s}$.
-4. Mueve la mano al **Cuadrante 2** (Arriba-Der) y mantenla $\sim 0.5\text{ s}$.
-5. ¡Sistema desbloqueado!
+1. Pon el objeto de color en el recuadro y espera a que se aprenda el color (~1 s).
+2. Espera la cuenta atrás (3 s) y lleva el puntero a la tecla **3**; mantenla ~0.7 s hasta que se llene el anillo.
+3. Repite con **1**, **4** y **2** (saliendo de la tecla entre pulsaciones).
+4. ¡Sistema desbloqueado!
 
-Puedes modificar la clave en cualquier momento en [`wildwing_vision/config.py`](wildwing_vision/config.py).
+Puedes modificar la clave y los tiempos en [`wildwing_vision/config.py`](wildwing_vision/config.py).

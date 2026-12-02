@@ -279,7 +279,7 @@ class ColorCalibrator:
         mask = cv2.morphologyEx(rng.mask(hsv), cv2.MORPH_OPEN, _KERNEL_OPEN)
         x, y, w, h = box
         box_area = w * h
-        n, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
         background = mask > 0
         background[y:y + h, x:x + w] = False
         for lab in np.unique(labels[y:y + h, x:x + w]):

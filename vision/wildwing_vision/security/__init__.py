@@ -1,1 +1,1 @@
-"""Sistema de seguridad: detección de dedos (clásica o MediaPipe), decodificador FSM de la clave y HUD."""
+"""Sistema de seguridad: seguimiento del puntero de color, teclado virtual, sesión de clave (FSM) y HUD."""

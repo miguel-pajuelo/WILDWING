@@ -32,7 +32,6 @@ DENIED_DISPLAY_SECONDS = 1.8
 DEFAULT_CAMERA_INDEX = 0
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
-TARGET_FPS = 30
 MIRROR_VIEW = True
 
 # Toda la visión de la seguridad se calcula sobre la imagen reducida a este ancho

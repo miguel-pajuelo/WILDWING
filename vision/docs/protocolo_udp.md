@@ -38,7 +38,7 @@ Python **envía** y Unity **recibe**. Ninguno de los dos lados debe asumir nada 
 | `flap_aim` | float | −1 ó 0 … 1 | *Opcional* (si falta, −1). Dirección del aletazo según la postura de las manos: 0 recto (todo avance), 0.5 diagonal (normal), 1 vertical (todo subida). −1 = no se ven las manos → aletazo normal. |
 | `fps` | float | 0 … 1000 | *Opcional* (si falta, 0 = desconocido). Fotogramas por segundo que está procesando la visión; Unity los muestra encima del recuadro de la cámara. No afecta al control. |
 
-| `sec` | string | ver abajo | *Opcional*. Estado de la clave gestual (sistema de seguridad). Si falta, el emisor no usa clave (`--skip-security`). |
+| `sec` | string | ver abajo | *Opcional*. Estado de la clave (puntero de color + teclado virtual; sistema de seguridad). Si falta, el emisor no usa clave (`--skip-security`). |
 | `sec_n` | int | 0 … `sec_len` | Con `sec`: dígitos de la clave ya introducidos. |
 | `sec_len` | int | 1 … 8 | Con `sec`: longitud de la clave (4). |
 | `sec_hold` | float | 0 … 1 | Con `sec` (*opcional*, si falta 0): progreso del dígito que se está manteniendo. |

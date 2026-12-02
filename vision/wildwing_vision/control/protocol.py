@@ -25,7 +25,6 @@ PROTOCOL_VERSION = 1
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 5005
 MAX_PACKET_BYTES = 512
-NO_DATA_TIMEOUT_S = 0.5
 
 U32 = 1 << 32
 _HALF_U32 = 1 << 31
@@ -45,7 +44,7 @@ NO_AIM = -1.0
 MIN_FLAP_POWER = 0.01
 MAX_FPS = 1000.0
 
-# Estado del sistema de seguridad (clave de 4 patrones) que se manda a Unity mientras no se ha superado.
+# Estado del sistema de seguridad (clave con puntero de color y teclado virtual) que se manda a Unity mientras no se ha superado.
 SECURITY_STATES = ("CALIB", "LOCKED", "HOLDING", "DENIED", "GRANTED")
 MAX_PIN_LENGTH = 8
 
@@ -58,11 +57,11 @@ class ProtocolError(ValueError):
 
 @dataclass(frozen=True)
 class SecurityStatus:
-    """Progreso de la clave gestual: Unity no deja empezar a jugar hasta recibir GRANTED."""
+    """Progreso de la clave (teclado virtual): Unity no deja empezar a jugar hasta recibir GRANTED."""
     state: str                # uno de SECURITY_STATES
     entered: int = 0          # dígitos ya introducidos
     length: int = 4           # longitud de la clave
-    hold: float = 0.0         # progreso [0, 1] del dígito que se está manteniendo
+    hold: float = 0.0         # progreso [0, 1] de la tecla que se está manteniendo
 
     def __post_init__(self):
         if self.state not in SECURITY_STATES:
@@ -292,7 +291,6 @@ class ControlPacketReceiver:
         self.sid: Optional[int] = None
         self.last_seq: Optional[int] = None
         self.last_flaps: Optional[int] = None
-        self.last_packet: Optional[ControlPacket] = None
 
     def accept(self, packet: ControlPacket) -> Optional[int]:
         if packet.sid != self.sid:
@@ -300,7 +298,6 @@ class ControlPacketReceiver:
             self.sid = packet.sid
             self.last_seq = packet.seq
             self.last_flaps = packet.flaps
-            self.last_packet = packet
             return 0
 
         if not is_newer_seq(packet.seq, self.last_seq):
@@ -309,5 +306,4 @@ class ControlPacketReceiver:
         new_flaps = (packet.flaps - self.last_flaps) % U32
         self.last_seq = packet.seq
         self.last_flaps = packet.flaps
-        self.last_packet = packet
         return new_flaps

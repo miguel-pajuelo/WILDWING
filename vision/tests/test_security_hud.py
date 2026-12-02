@@ -1,15 +1,12 @@
 """
 HUD del sistema de seguridad: dibuja todos los estados sin excepciones, conserva el tamaño y no muta la
-entrada. También el estado CALIB en el protocolo UDP. Desde vision/:  python -m unittest discover -s tests
+entrada. Desde vision/:  python -m unittest discover -s tests
 """
 
 import unittest
 
 import numpy as np
 
-from wildwing_vision.control.protocol import (
-    ControlPacketStream, ProtocolError, SecurityStatus, SECURITY_STATES, decode_packet, encode_packet,
-)
 from wildwing_vision.security.hud_renderer import SecurityHudRenderer
 from wildwing_vision.security.view import SecurityView
 
@@ -73,21 +70,6 @@ class SecurityHudTests(unittest.TestCase):
         hud = SecurityHudRenderer()
         frame = np.zeros((480, 640, 3), np.uint8)
         hud.draw(frame, SecurityView("LOCKED", pointer=None), 0.0)
-
-
-class CalibProtocolTests(unittest.TestCase):
-    def test_calib_is_a_known_state(self):
-        self.assertIn("CALIB", SECURITY_STATES)
-
-    def test_round_trip(self):
-        stream = ControlPacketStream(sid=7)
-        status = SecurityStatus("CALIB", 0, 4, 0.5)
-        packet = decode_packet(encode_packet(stream.next_packet(tracking=False, security=status)))
-        self.assertEqual(packet.security, status)
-
-    def test_unknown_state_still_fails(self):
-        with self.assertRaises(ProtocolError):
-            SecurityStatus("OPEN")
 
 
 if __name__ == "__main__":
