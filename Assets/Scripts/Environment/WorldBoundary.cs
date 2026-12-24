@@ -63,18 +63,6 @@ namespace Wildwing.Environment
         private float originalFogStart;
         private float originalFogEnd;
 
-        public float DistanceToBorder
-        {
-            get
-            {
-                Vector3 p = (playerBird != null) ? playerBird.transform.position : transform.position;
-                float angle = Mathf.Atan2(p.z - center.z, p.x - center.x);
-                float rBound = GetBoundaryRadiusAtAngle(angle);
-                float rCurrent = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(center.x, center.z));
-                return rBound - rCurrent;
-            }
-        }
-
         /// <summary>
         /// Calcula el radio del límite perimetral en cualquier ángulo theta mediante la ecuación de Lamé (Superelipse):
         /// (|cos(theta)/a|^p + |sin(theta)/b|^p)^(-1/p)
@@ -316,18 +304,11 @@ namespace Wildwing.Environment
 
             filter.sharedMesh = BuildSquircleCloudWallMesh(128);
 
-            Material wallMat = null;
-#if UNITY_EDITOR
-            wallMat = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Environment/M_BoundaryWall.mat");
-#endif
-            if (wallMat == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
-                wallMat = new Material(shader) { name = "M_BoundaryCloudWall_Runtime" };
-                UrpMaterialUtil.MakeTransparent(wallMat);
-                wallMat.SetFloat("_Cull", 0f); // Two-sided
-            }
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            Material wallMat = new Material(shader) { name = "M_BoundaryCloudWall_Runtime" };
+            UrpMaterialUtil.MakeTransparent(wallMat);
+            wallMat.SetFloat("_Cull", 0f); // Two-sided
 
             wallMat.SetColor("_BaseColor", cloudWallColor);
             wallMat.SetColor("_Color", cloudWallColor);
@@ -341,23 +322,21 @@ namespace Wildwing.Environment
         {
             Mesh mesh = new Mesh { name = "Squircle_CloudWallMesh" };
 
-            // Generamos una banda ancha con 3 anillos perimetrales:
-            // Anillo interior: Radio - 80m (alpha = 0, se funde con la isla)
-            // Anillo medio: Radio exacto del squircle (alpha = 0.55, banco de nubes)
-            // Anillo exterior: Radio + 150m (alpha = 0.95, cubre el vacío exterior por completo)
-            // Con 2 niveles de altura (cloudBottomHeight y cloudTopHeight)
+            // Dos paredes verticales concéntricas, cada una con 2 alturas (cloudBottomHeight y cloudTopHeight):
+            // Interior: Radio - 80m (alpha = 0, se funde con la isla)
+            // Exterior: Radio exacto del squircle (alpha = 0.55, banco de nubes)
             int vertsPerRing = segments + 1;
-            int totalVerts = vertsPerRing * 6; // 3 anillos radiales x 2 alturas
+            int totalVerts = vertsPerRing * 4; // 2 anillos radiales x 2 alturas
 
             Vector3[] vertices = new Vector3[totalVerts];
             Color[] colors = new Color[totalVerts];
             Vector2[] uvs = new Vector2[totalVerts];
             Vector3[] normals = new Vector3[totalVerts];
 
-            float[] radialOffsets = new float[] { -80f, 0f, 150f };
-            float[] alphas = new float[] { 0.0f, 0.55f, 0.98f };
+            float[] radialOffsets = new float[] { -80f, 0f };
+            float[] alphas = new float[] { 0.0f, 0.55f };
 
-            for (int r = 0; r < 3; r++)
+            for (int r = 0; r < 2; r++)
             {
                 float offset = radialOffsets[r];
                 float alpha = alphas[r];
@@ -390,8 +369,7 @@ namespace Wildwing.Environment
                 }
             }
 
-            // Triángulos para conectar las cintas de nubes
-            // 2 franjas radiales (anillo 0->1 y anillo 1->2), cada una de 'segments' quads
+            // Triángulos: una cinta vertical por anillo, de 'segments' quads
             int totalQuads = 2 * segments;
             int[] triangles = new int[totalQuads * 6];
             int t = 0;
@@ -400,20 +378,16 @@ namespace Wildwing.Environment
             {
                 int r0Base = (strip * 2) * vertsPerRing;
                 int r0Top = (strip * 2 + 1) * vertsPerRing;
-                int r1Base = ((strip + 1) * 2) * vertsPerRing;
-                int r1Top = ((strip + 1) * 2 + 1) * vertsPerRing;
 
                 for (int i = 0; i < segments; i++)
                 {
                     int b0 = r0Base + i;
                     int t0 = r0Top + i;
-                    int b1 = r1Base + i;
-                    int t1 = r1Top + i;
 
                     int b0Next = r0Base + i + 1;
                     int t0Next = r0Top + i + 1;
 
-                    // Conectar cara vertical exterior del anillo
+                    // Cara vertical del anillo
                     triangles[t++] = b0; triangles[t++] = t0; triangles[t++] = b0Next;
                     triangles[t++] = b0Next; triangles[t++] = t0; triangles[t++] = t0Next;
                 }

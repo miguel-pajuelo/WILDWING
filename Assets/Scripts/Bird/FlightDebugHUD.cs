@@ -108,31 +108,8 @@ public class FlightDebugHUD : MonoBehaviour
                 vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}°]";
         }
 
-        bool isVisionActive = false;
-        string visionGesture = "";
-        UdpBirdInputSource visionSource = FindAnyObjectByType<UdpBirdInputSource>();
-        if (visionSource != null && visionSource.IsReceiving)
-        {
-            isVisionActive = true;
-            visionGesture = visionSource.CurrentGesture;
-        }
-
-        string controlModeStr;
-        if (visionSource != null && visionSource.IsKeyboardOnlyMode)
-        {
-            controlModeStr = "Control: SOLO TECLADO [K: Gestos]";
-        }
-        else if (isVisionActive)
-        {
-            controlModeStr = $"Control: Gestos ({visionGesture}) + Teclado [K]";
-        }
-        else
-        {
-            controlModeStr = "Control: Teclado";
-        }
-
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [{controlModeStr}] [F3: VR] [V: SBS] [C: Cabina]";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [F3: VR] [V: SBS] [C: Cabina]";
     }
 
     private void InitStyles()

@@ -116,9 +116,6 @@ public class BirdVisuals : MonoBehaviour
     private float strokeTimeLeft;
     private float strokeSpeed;
     private float glideFlapTimer;
-    private int burstCyclesLeft;      // aleteos de la racha de planeo que aún tienen que empujar
-    private float burstCycleTimer;
-    private float burstCycleDuration;
     private int flyStateHash;
     private float heldPose = -1f;   // < 0 = no está sujeto a ninguna pose
     private float flexTime;
@@ -167,8 +164,7 @@ public class BirdVisuals : MonoBehaviour
     // Un aletazo dura exactamente FlapDuration, así encaja con el empuje y se encadena sin saltos.
     private void OnFlapped(bool chained)
     {
-        burstCyclesLeft = 0;   // un aletazo del jugador sustituye a la racha de planeo
-        strokeTimeLeft = 0f;
+        strokeTimeLeft = 0f;   // un aletazo del jugador sustituye a la racha de planeo
         LeaveManualControl();
 
         // Primer aletazo: saltar suavemente a las alas arriba para que se vea un golpe de ala claro.
@@ -183,26 +179,6 @@ public class BirdVisuals : MonoBehaviour
     /// <summary>Velocidad de animación para que un ciclo dure lo mismo que el aletazo del controlador.</summary>
     private float PlayerFlapAnimSpeed() =>
         clipLength / Mathf.Max(0.05f, controller.FlapDuration) * controller.FlapRateMultiplier;
-
-    /// <summary>Racha de aleteos al planear: animación + un empujón pequeño por cada aleteo.</summary>
-    private void StartGlideBurst(int cycles)
-    {
-        StartStroke(glideFlapSpeed, cycles);
-        burstCyclesLeft = cycles;
-        burstCycleDuration = clipLength / glideFlapSpeed;
-        burstCycleTimer = 0f; // el primer aleteo empuja ya
-    }
-
-    private void UpdateGlideBurstLift(float dt)
-    {
-        if (burstCyclesLeft <= 0) return;
-        burstCycleTimer -= dt;
-        if (burstCycleTimer > 0f) return;
-
-        // Aleteos sueltos al planear: solo decorativos, ya no empujan ni hacen subir al pájaro.
-        burstCyclesLeft--;
-        burstCycleTimer = burstCycleDuration;
-    }
 
     /// <summary>Hace 'cycles' ciclos completos de aleteo seguidos a la velocidad indicada.</summary>
     private void StartStroke(float speed, int cycles)
@@ -236,7 +212,6 @@ public class BirdVisuals : MonoBehaviour
         float dt = Time.deltaTime;
 
         UpdateWingAnimation(input, dt);
-        UpdateGlideBurstLift(dt);
 
         // Alabeo al girar: izquierda (Turn < 0) -> ala izquierda abajo.
         currentBank = Mathf.Lerp(currentBank, -input.Turn * maxBankAngle, 1f - Mathf.Exp(-bankSmoothing * dt));
@@ -270,7 +245,7 @@ public class BirdVisuals : MonoBehaviour
             if (glideFlapTimer >= glideFlapCheckInterval)
             {
                 glideFlapTimer = 0f;
-                if (Random.value < glideFlapChance) StartGlideBurst(PickGlideFlapCount());
+                if (Random.value < glideFlapChance) StartStroke(glideFlapSpeed, PickGlideFlapCount()); // solo decorativo: no empuja
             }
         }
         else if (!gliding)

@@ -23,7 +23,7 @@ using UnityEngine;
 public class BirdController : MonoBehaviour
 {
     [Header("Control")]
-    [Tooltip("De dónde salen las órdenes (teclado, cámara...). Si se deja vacío, busca uno en este mismo objeto.")]
+    [Tooltip("De dónde salen las órdenes (teclado, mando...). Si se deja vacío, busca uno en este mismo objeto.")]
     [SerializeField] private BirdInputSource inputSource;
 
     [Header("Velocidad: límites (m/s)")]
@@ -145,16 +145,6 @@ public class BirdController : MonoBehaviour
     [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más bajo = subida más suave y prolongada.")]
     [SerializeField] private float climbBrake = 3f;
 
-    [Header("Aletazo con la cámara (fuerza y dirección)")]
-    [Tooltip("Dirección RECTA (palma a la cámara): multiplicador del avance del aletazo.")]
-    [SerializeField] private float aimStraightThrust = 1.6f;
-    [Tooltip("Dirección RECTA: multiplicador de la subida del aletazo.")]
-    [SerializeField] private float aimStraightLift = 0.2f;
-    [Tooltip("Dirección VERTICAL (mano plana): multiplicador del avance del aletazo.")]
-    [SerializeField] private float aimVerticalThrust = 0.3f;
-    [Tooltip("Dirección VERTICAL: multiplicador de la subida del aletazo.")]
-    [SerializeField] private float aimVerticalLift = 1.6f;
-
     [Header("Depuración (solo lectura)")]
     [SerializeField] private float debugSpeed;
     [SerializeField] private float debugAcceleration;
@@ -165,12 +155,6 @@ public class BirdController : MonoBehaviour
     private bool isFlapping;
     private float flapProgress;   // 0..1 dentro del aletazo actual
     private int queuedFlaps;
-    private float pushStrength = 1f;
-    private float flapThrustScale = 1f;   // dirección del aletazo actual (1 = normal)
-    private float flapLiftScale = 1f;
-    private float nextFlapStrength = 1f;  // fuerza/dirección del último aletazo pedido (se usa al empezarlo)
-    private float nextFlapThrustScale = 1f;
-    private float nextFlapLiftScale = 1f;
     private bool isTouchingSomething;
     private float groundAssistTimer;
     private float climbPitch; // grados de morro hacia arriba por estar subiendo (>= 0)
@@ -212,9 +196,6 @@ public class BirdController : MonoBehaviour
     /// <param>chained: true si empieza justo al acabar el anterior (las alas ya están arriba).</param>
     public event Action<bool> Flapped;
 
-    /// <summary>Permite cambiar la fuente de control en tiempo de ejecución (p. ej. teclado -> cámara).</summary>
-    public void SetInputSource(BirdInputSource source) => inputSource = source;
-
     /// <summary>
     /// Coloca el pájaro en una posición y rumbo dados, volando recto a la velocidad inicial
     /// (sin morro arriba/abajo, sin subida pendiente). Se puede llamar antes o después de Awake.
@@ -230,6 +211,12 @@ public class BirdController : MonoBehaviour
         flapMomentum = 0f;
         brakePitch = 0f;
         ClimbVelocity = 0f;
+        isFlapping = false;
+        flapProgress = 0f;
+        queuedFlaps = 0;
+        timeSinceFlapInput = float.MaxValue;
+        groundAssistTimer = 0f;
+        isTouchingSomething = false;
         Speed = startFlightSpeed;
 
         Quaternion rotation = Quaternion.Euler(0f, yawDegrees, 0f);
@@ -328,8 +315,8 @@ public class BirdController : MonoBehaviour
             // Curva senoidal de potencia que alcanza su punto álgido en el centro de la batida
             float strokePower = Mathf.Sin(strokePhase * Mathf.PI);
 
-            flapForwardThrust = flapForwardImpulse * momentumMult * pushStrength * flapThrustScale * strokePower * 1.6f;
-            liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * pushStrength * flapLiftScale * strokePower * 1.6f;
+            flapForwardThrust = flapForwardImpulse * momentumMult * strokePower * 1.6f;
+            liftAcceleration = flapImpulse * flapLiftMultiplier * climbMultiplier * strokePower * 1.6f;
         }
 
         // Alas abiertas aleteando dan empuje de crucero; planeando, en picado o frenando no.
@@ -454,10 +441,6 @@ public class BirdController : MonoBehaviour
 
         if (input.Flap)
         {
-            // Fuerza (0..1] y dirección del aletazo: teclado = 1 y normal; cámara = arco de los brazos y postura de las manos.
-            nextFlapStrength = input.FlapStrength > 0f ? Mathf.Clamp01(input.FlapStrength) : 1f;
-            AimScales(input, out nextFlapThrustScale, out nextFlapLiftScale);
-
             // Impulso inmediato de despegue si estamos tocando el terreno
             if (isTouchingSomething)
             {
@@ -488,40 +471,9 @@ public class BirdController : MonoBehaviour
     {
         isFlapping = true;
         flapProgress = 0f;
-        pushStrength = nextFlapStrength;
-        flapThrustScale = nextFlapThrustScale;
-        flapLiftScale = nextFlapLiftScale;
-        // Un aletazo más débil o más recto empina menos la subida; uno más fuerte o más vertical, más.
-        climbSteepness = Mathf.Clamp01(climbSteepness + steepnessPerFlap * nextFlapStrength * nextFlapLiftScale);
-        flapMomentum = Mathf.Clamp01(flapMomentum + flapMomentumPerFlap * nextFlapStrength * Mathf.Min(1f, nextFlapThrustScale));
+        climbSteepness = Mathf.Clamp01(climbSteepness + steepnessPerFlap);
+        flapMomentum = Mathf.Clamp01(flapMomentum + flapMomentumPerFlap);
         Flapped?.Invoke(chained);
-    }
-
-    /// <summary>
-    /// Reparto avance/subida según la dirección del aletazo: 0 recto, 0.5 diagonal (= aletazo normal, 1 y 1), 1 vertical.
-    /// Sin dirección (teclado) es el aletazo normal.
-    /// </summary>
-    private void AimScales(BirdInput input, out float thrustScale, out float liftScale)
-    {
-        if (!input.HasFlapAim)
-        {
-            thrustScale = 1f;
-            liftScale = 1f;
-            return;
-        }
-        float aim = Mathf.Clamp01(input.FlapAim);
-        if (aim < 0.5f)
-        {
-            float k = aim / 0.5f;
-            thrustScale = Mathf.Lerp(aimStraightThrust, 1f, k);
-            liftScale = Mathf.Lerp(aimStraightLift, 1f, k);
-        }
-        else
-        {
-            float k = (aim - 0.5f) / 0.5f;
-            thrustScale = Mathf.Lerp(1f, aimVerticalThrust, k);
-            liftScale = Mathf.Lerp(1f, aimVerticalLift, k);
-        }
     }
 
     private void OnCollisionEnter(Collision collision) => isTouchingSomething = true;

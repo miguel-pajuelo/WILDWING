@@ -376,6 +376,10 @@ namespace Wildwing.Rings
             }
         }
 
+        // Respaldo si un aro no tiene materiales asignados: uno por rol, compartido (antes se creaba uno nuevo en cada cambio de rol).
+        private static readonly System.Collections.Generic.Dictionary<string, Material> fallbackMaterials =
+            new System.Collections.Generic.Dictionary<string, Material>();
+
         private Material ResolveRoleMaterial(RingRole r, Color baseColor, Color emissionColor)
         {
             string matName = r switch
@@ -392,6 +396,8 @@ namespace Wildwing.Rings
             if (diskMat != null) return diskMat;
 #endif
 
+            if (fallbackMaterials.TryGetValue(matName, out Material cached) && cached != null) return cached;
+
             Shader s = Shader.Find("Universal Render Pipeline/Lit");
             if (s == null) s = Shader.Find("Standard");
             if (s == null) s = Shader.Find("Universal Render Pipeline/Unlit");
@@ -404,6 +410,7 @@ namespace Wildwing.Rings
             m.EnableKeyword("_EMISSION");
             m.SetFloat("_Metallic", 0.6f);
             m.SetFloat("_Smoothness", 0.85f);
+            fallbackMaterials[matName] = m;
             return m;
         }
 

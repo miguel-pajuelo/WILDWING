@@ -21,22 +21,29 @@ namespace Wildwing.Environment.Vegetation
     ///
     /// RENDIMIENTO:
     ///  - Graphics.RenderMeshInstanced: cientos de árboles por draw call.
-    ///  - Culling por celdas contra el frustum de la cámara.
-    ///  - LOD por distancia: malla real cerca; siluetas low-poly (cono / esfera) coloreadas con el color medio de la hoja
-    ///    a media y larga distancia; hierba y arbustos solo cerca.
-    ///  - Sombras solo en árboles cercanos (y URP las limita además a su Shadow Distance).
+    ///  - Culling por celdas contra el frustum de la cámara y, en las celdas cercanas, árbol a árbol.
+    ///  - LOD por distancia: malla completa muy cerca, dos versiones simplificadas (Mesh LOD de Unity) a media distancia e
+    ///    impostores 2D más allá de treeNearDistance; hierba y arbustos solo cerca.
+    ///  - Sombras solo en árboles dentro de la Shadow Distance de URP y con la madera simplificada.
     ///
     /// Se crea solo (RuntimeInitializeOnLoadMethod) si existe Resources/WildwingFX/VegetationConfig y la escena tiene terreno.
-    /// Teclas: F3 = mostrar/ocultar vegetación (para comparar FPS), F4 = regenerar (tras cambiar la configuración).
+    /// Teclas: F2 = mostrar/ocultar vegetación (para comparar FPS), F4 = regenerar (tras cambiar la configuración).
     /// </summary>
-    [DefaultExecutionOrder(-100)]
+    [DefaultExecutionOrder(100)] // después de BirdCameraFollow: el culling usa la cámara ya colocada en este fotograma
     public class VegetationSystem : MonoBehaviour
     {
         private const string ConfigResourcePath = "WildwingFX/VegetationConfig";
         private const int MaxInstancesPerDraw = 1023;
+        private const int DetailLevels = 3;           // alto, medio, bajo
+        private const int ShadowDetail = DetailLevels; // nivel extra, solo para el mapa de sombras
+        // Fracción de triángulos que se busca en cada detalle (se elige el nivel Mesh LOD que la cumple).
+        // Solo se simplifican la corteza y las ramas, que son la mayor parte de los triángulos y casi no se ven bajo las
+        // hojas. En las hojas, simplificar es quitar hojas: la copa clarea y se nota, así que se dibujan siempre enteras.
+        private static readonly float[] WoodDetail = { 1f, 0.5f, 0.25f, 0.13f };
+        private static readonly float[] FoliageDetail = { 1f, 1f, 1f, 1f };
 
         public VegetationConfig config;
-        [Tooltip("Dibujar la vegetación (F3 lo alterna).")]
+        [Tooltip("Dibujar la vegetación (F2 lo alterna).")]
         public bool visible = true;
 
         [Header("Estadísticas (solo lectura)")]
@@ -46,12 +53,15 @@ namespace Wildwing.Environment.Vegetation
         [SerializeField] private float generationMilliseconds;
         [SerializeField] private int drawnNearLastFrame;
         [SerializeField] private int drawnFarLastFrame;
+        [SerializeField] private int trianglesLastFrame;
 
         // ------------------------------------------------------------------ tipos internos
 
         private class Part
         {
             public Mesh mesh;
+            public readonly int[] lodByDetail = new int[DetailLevels + 1];       // nivel Mesh LOD de la malla para cada detalle
+            public readonly int[] trianglesByDetail = new int[DetailLevels + 1];
             public Material[] materials; // uno por submalla
             public Matrix4x4 local;      // relativo a la raíz del prefab
             public bool isIdentity;
@@ -69,20 +79,41 @@ namespace Wildwing.Environment.Vegetation
             public float nearDistance, maxDistance;
             public bool castShadows;
 
-            public Matrix4x4[] nearBuffer = new Matrix4x4[256];       // cerca, SIN sombra
-            public int nearCount;
-            public Matrix4x4[] nearShadowBuffer = new Matrix4x4[256]; // cerca y dentro de la Shadow Distance: CON sombra
-            public int nearShadowCount;
-            public Matrix4x4[] farBuffer = new Matrix4x4[256];
-            public int farCount;
+            public Vector2 lodDistances;           // hasta x: detalle alto; hasta y: medio; más allá: bajo
+
+            public readonly InstanceBuffer[] near = { new InstanceBuffer(), new InstanceBuffer(), new InstanceBuffer() }; // por detalle
+            public readonly InstanceBuffer shadow = new InstanceBuffer(); // proyectan sombra (se dibujan solo en el mapa de sombras)
+            public readonly InstanceBuffer far = new InstanceBuffer();    // impostores
             public Matrix4x4[] sideBuffer = new Matrix4x4[256];
+        }
+
+        /// <summary>Array de matrices que crece y se reutiliza cada fotograma (sin generar basura).</summary>
+        private class InstanceBuffer
+        {
+            public Matrix4x4[] data = new Matrix4x4[256];
+            public int count;
+
+            public void Add(ref Matrix4x4 m)
+            {
+                if (count == data.Length) System.Array.Resize(ref data, count * 2);
+                data[count++] = m;
+            }
+
+            public void AddRange(Matrix4x4[] source)
+            {
+                int needed = count + source.Length;
+                if (needed > data.Length) System.Array.Resize(ref data, Mathf.NextPowerOfTwo(needed));
+                System.Array.Copy(source, 0, data, count, source.Length);
+                count = needed;
+            }
         }
 
         private class Cell
         {
             public Bounds bounds;
             public bool hasBounds;
-            public List<Matrix4x4>[] instances;
+            public List<Matrix4x4>[] building; // solo durante la generación
+            public Matrix4x4[][] instances;    // por prototipo; null = ninguno
         }
 
         // ------------------------------------------------------------------ estado
@@ -168,10 +199,13 @@ namespace Wildwing.Environment.Vegetation
             Keyboard kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.f3Key.wasPressedThisFrame) visible = !visible;
+                if (kb.f2Key.wasPressedThisFrame) visible = !visible;
                 if (kb.f4Key.wasPressedThisFrame) Generate();
             }
+        }
 
+        private void LateUpdate()
+        {
             if (visible) Render();
         }
 
@@ -226,6 +260,7 @@ namespace Wildwing.Environment.Vegetation
                         Material m = srcMats.Length > 0 ? srcMats[Mathf.Min(i, srcMats.Length - 1)] : null;
                         part.materials[i] = GetInstancedMaterial(m);
                     }
+                    ChooseDetailLods(part);
                     p.parts.Add(part);
 
                     Bounds b = TransformBounds(part.mesh.bounds, part.local);
@@ -241,19 +276,50 @@ namespace Wildwing.Environment.Vegetation
                     case VegetationKind.Conifer:
                         p.nearDistance = config.treeNearDistance;
                         p.maxDistance = Mathf.Max(config.treeNearDistance, config.treeFarDistance);
+                        p.lodDistances = config.treeLodDistances;
                         p.castShadows = config.treeShadows;
                         BuildFarRepresentation(p, protos.Count);
                         break;
                     case VegetationKind.Shrub:
                         p.nearDistance = p.maxDistance = config.shrubDistance;
+                        p.lodDistances = config.shrubLodDistances;
                         break;
                     default:
                         p.nearDistance = p.maxDistance = config.grassDistance;
+                        p.lodDistances = Vector2.one * config.grassDistance; // ya es una malla mínima
                         break;
                 }
 
                 protos.Add(p);
             }
+        }
+
+        /// <summary>
+        /// Elige qué nivel Mesh LOD de la malla se usa en cada detalle. Los niveles los genera Unity al importar el FBX
+        /// ("Generate Mesh LODs"); si una malla no los tiene, siempre se dibuja entera.
+        /// </summary>
+        private static void ChooseDetailLods(Part part)
+        {
+            float[] fraction = IsFoliage(part.materials[0]) ? FoliageDetail : WoodDetail;
+            var ranges = new List<MeshLodRange>();
+            for (int detail = 0; detail <= ShadowDetail; detail++)
+            {
+                int full = TrianglesAtLod(part.mesh, 0, ranges), lod = 0;
+                while (lod + 1 < part.mesh.lodCount && TrianglesAtLod(part.mesh, lod, ranges) > full * fraction[detail]) lod++;
+                part.lodByDetail[detail] = lod;
+                part.trianglesByDetail[detail] = TrianglesAtLod(part.mesh, lod, ranges);
+            }
+        }
+
+        private static int TrianglesAtLod(Mesh mesh, int lod, List<MeshLodRange> ranges)
+        {
+            uint indices = 0;
+            for (int sub = 0; sub < mesh.subMeshCount; sub++)
+            {
+                mesh.GetLods(ranges, sub);
+                if (ranges.Count > 0) indices += ranges[Mathf.Min(lod, ranges.Count - 1)].indexCount;
+            }
+            return (int)(indices / 3);
         }
 
         private Material GetInstancedMaterial(Material source)
@@ -325,6 +391,9 @@ namespace Wildwing.Environment.Vegetation
 
         private static bool IsAlphaClipped(Material m) =>
             (m.HasProperty("_AlphaClip") && m.GetFloat("_AlphaClip") > 0.5f) || m.IsKeywordEnabled("_ALPHATEST_ON");
+
+        /// <summary>Hojas = recorte alfa sin mapa de normales (las ramas del arbusto también recortan, pero sí lo llevan).</summary>
+        private static bool IsFoliage(Material m) => m != null && IsAlphaClipped(m) && !m.IsKeywordEnabled("_NORMALMAP");
 
         // ---------------- captura del modelo real
 
@@ -852,10 +921,17 @@ namespace Wildwing.Environment.Vegetation
                 }
             }
 
+            foreach (Cell cell in cells)
+            {
+                if (cell == null) continue;
+                cell.instances = System.Array.ConvertAll(cell.building, l => l?.ToArray());
+                cell.building = null;
+            }
+
             sw.Stop();
             generationMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
             Debug.Log($"[Wildwing] Vegetación generada en {generationMilliseconds:F0} ms: {treeCount} árboles, " +
-                      $"{shrubCount} arbustos, {grassCount} matas de hierba. F3 = mostrar/ocultar, F4 = regenerar.", this);
+                      $"{shrubCount} arbustos, {grassCount} matas de hierba. F2 = mostrar/ocultar, F4 = regenerar.", this);
         }
 
         private float R() => (float)rng.NextDouble();
@@ -885,11 +961,11 @@ namespace Wildwing.Environment.Vegetation
             Cell cell = cells[cx, cz];
             if (cell == null)
             {
-                cell = new Cell { instances = new List<Matrix4x4>[protos.Count] };
+                cell = new Cell { building = new List<Matrix4x4>[protos.Count] };
                 cells[cx, cz] = cell;
             }
-            if (cell.instances[index] == null) cell.instances[index] = new List<Matrix4x4>();
-            cell.instances[index].Add(m);
+            if (cell.building[index] == null) cell.building[index] = new List<Matrix4x4>();
+            cell.building[index].Add(m);
 
             Bounds b = TransformBounds(p.localBounds, m);
             if (cell.hasBounds) cell.bounds.Encapsulate(b);
@@ -961,13 +1037,14 @@ namespace Wildwing.Environment.Vegetation
             Vector3 camPos = cam.transform.position;
             GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
 
-            foreach (Proto p in protos) { p.nearCount = 0; p.nearShadowCount = 0; p.farCount = 0; }
+            foreach (Proto p in protos)
+            {
+                foreach (InstanceBuffer b in p.near) b.count = 0;
+                p.shadow.count = 0;
+                p.far.count = 0;
+            }
 
-            // Solo proyectan sombra los arboles dentro de la Shadow Distance de URP. Antes proyectaban todos los
-            // cercanos (hasta 150 m) y, como el lote usaba los limites de todo el mundo, se pintaban en TODAS las
-            // cascadas de sombra: era lo que hundia los FPS al volar entre arboles.
             float shadowDist = CurrentShadowDistance();
-            float shadow2 = shadowDist * shadowDist;
 
             for (int x = 0; x < cellsX; x++)
             {
@@ -975,45 +1052,25 @@ namespace Wildwing.Environment.Vegetation
                 {
                     Cell cell = cells[x, z];
                     if (cell == null || !cell.hasBounds) continue;
-                    if (!GeometryUtility.TestPlanesAABB(frustumPlanes, cell.bounds)) continue;
 
                     float dMin = Mathf.Sqrt(cell.bounds.SqrDistance(camPos));
-                    float dMax = Vector3.Distance(camPos, cell.bounds.center) + cell.bounds.extents.magnitude;
+                    bool visibleCell = GeometryUtility.TestPlanesAABB(frustumPlanes, cell.bounds);
+                    if (!visibleCell && dMin > shadowDist) continue; // ni se ve ni puede dar sombra en lo que se ve
 
                     for (int k = 0; k < protos.Count; k++)
                     {
-                        List<Matrix4x4> list = cell.instances[k];
-                        if (list == null || list.Count == 0) continue;
+                        Matrix4x4[] list = cell.instances[k];
+                        if (list == null) continue;
                         Proto p = protos[k];
                         if (dMin > p.maxDistance) continue;
 
                         if (dMin > p.nearDistance)
                         {
-                            if (p.farTopMesh != null) AppendAll(list, ref p.farBuffer, ref p.farCount);
-                        }
-                        else if (dMax <= p.nearDistance && (!p.castShadows || dMin > shadowDist))
-                        {
-                            AppendAll(list, ref p.nearBuffer, ref p.nearCount);
-                        }
-                        else if (p.castShadows && dMax <= Mathf.Min(shadowDist, p.nearDistance))
-                        {
-                            AppendAll(list, ref p.nearShadowBuffer, ref p.nearShadowCount);
+                            if (visibleCell && p.farTopMesh != null) p.far.AddRange(list);
                         }
                         else
                         {
-                            float near2 = p.nearDistance * p.nearDistance, max2 = p.maxDistance * p.maxDistance;
-                            for (int i = 0; i < list.Count; i++)
-                            {
-                                Matrix4x4 m = list[i];
-                                float dx = m.m03 - camPos.x, dy = m.m13 - camPos.y, dz = m.m23 - camPos.z;
-                                float d2 = dx * dx + dy * dy + dz * dz;
-                                if (d2 <= near2)
-                                {
-                                    if (p.castShadows && d2 <= shadow2) Append(m, ref p.nearShadowBuffer, ref p.nearShadowCount);
-                                    else Append(m, ref p.nearBuffer, ref p.nearCount);
-                                }
-                                else if (p.farTopMesh != null && d2 <= max2) Append(m, ref p.farBuffer, ref p.farCount);
-                            }
+                            CollectNear(p, list, camPos, shadowDist);
                         }
                     }
                 }
@@ -1024,20 +1081,65 @@ namespace Wildwing.Environment.Vegetation
             if (flatForward.sqrMagnitude < 1e-4f) flatForward = Vector3.ProjectOnPlane(cam.transform.up, Vector3.up);
             Quaternion billboard = Quaternion.LookRotation(flatForward.normalized, Vector3.up);
 
-            // Limites ajustados para el lote con sombra: asi URP solo lo mete en las cascadas que lo tocan.
+            // Límites ajustados para el lote de sombras: así URP solo lo mete en las cascadas que lo tocan.
             Bounds shadowBounds = new Bounds(camPos, Vector3.one * (2f * shadowDist + 80f));
 
             int near = 0, far = 0;
+            trianglesLastFrame = 0;
             foreach (Proto p in protos)
             {
-                near += p.nearCount + p.nearShadowCount;
-                far += p.farCount;
-                DrawNear(p, p.nearBuffer, p.nearCount, ShadowCastingMode.Off, worldBounds);
-                DrawNear(p, p.nearShadowBuffer, p.nearShadowCount, ShadowCastingMode.On, shadowBounds);
+                for (int lod = 0; lod < DetailLevels; lod++)
+                {
+                    near += p.near[lod].count;
+                    DrawMeshes(p, p.near[lod], lod, ShadowCastingMode.Off, worldBounds);
+                }
+                DrawMeshes(p, p.shadow, ShadowDetail, ShadowCastingMode.ShadowsOnly, shadowBounds);
+                far += p.far.count;
                 DrawFar(p, billboard);
             }
             drawnNearLastFrame = near;
             drawnFarLastFrame = far;
+        }
+
+        /// <summary>
+        /// Reparte los ejemplares de una celda cercana, uno a uno: descarta los que quedan fuera de la imagen y asigna
+        /// a los demás su nivel de detalle (o el impostor). La sombra va en un lote aparte, siempre con la madera
+        /// simplificada, y se guarda también para los que no se ven: su sombra sí puede entrar en la imagen.
+        /// </summary>
+        private void CollectNear(Proto p, Matrix4x4[] list, Vector3 camPos, float shadowDist)
+        {
+            float near2 = p.nearDistance * p.nearDistance, max2 = p.maxDistance * p.maxDistance;
+            float mid2 = p.lodDistances.x * p.lodDistances.x, low2 = p.lodDistances.y * p.lodDistances.y;
+            float shadow2 = p.castShadows ? shadowDist * shadowDist : -1f;
+            float centerY = p.localBounds.center.y, radius = p.localBounds.extents.magnitude;
+
+            for (int i = 0; i < list.Length; i++)
+            {
+                ref Matrix4x4 m = ref list[i];
+                float dx = m.m03 - camPos.x, dy = m.m13 - camPos.y, dz = m.m23 - camPos.z;
+                float d2 = dx * dx + dy * dy + dz * dz;
+
+                if (d2 <= shadow2) p.shadow.Add(ref m);
+                if (d2 > max2) continue;
+
+                float scale = m.m11; // giro solo en Y y escala uniforme
+                if (!SphereInFrustum(m.m03, m.m13 + centerY * scale, m.m23, radius * scale)) continue;
+
+                if (d2 <= mid2) p.near[0].Add(ref m);
+                else if (d2 <= low2) p.near[1].Add(ref m);
+                else if (d2 <= near2) p.near[2].Add(ref m);
+                else if (p.farTopMesh != null) p.far.Add(ref m);
+            }
+        }
+
+        private bool SphereInFrustum(float x, float y, float z, float radius)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 n = frustumPlanes[i].normal;
+                if (n.x * x + n.y * y + n.z * z + frustumPlanes[i].distance < -radius) return false;
+            }
+            return true;
         }
 
         private static float CurrentShadowDistance()
@@ -1046,20 +1148,22 @@ namespace Wildwing.Environment.Vegetation
             return urp != null ? urp.shadowDistance : QualitySettings.shadowDistance;
         }
 
-        private void DrawNear(Proto p, Matrix4x4[] buffer, int count, ShadowCastingMode shadows, Bounds bounds)
+        private void DrawMeshes(Proto p, InstanceBuffer instances, int detail, ShadowCastingMode shadows, Bounds bounds)
         {
+            int count = instances.count;
             if (count == 0) return;
 
             foreach (Part part in p.parts)
             {
-                Matrix4x4[] data = buffer;
+                Matrix4x4[] data = instances.data;
                 if (!part.isIdentity)
                 {
-                    EnsureCapacity(ref partScratch, count);
-                    for (int i = 0; i < count; i++) partScratch[i] = buffer[i] * part.local;
+                    if (partScratch.Length < count) partScratch = new Matrix4x4[Mathf.NextPowerOfTwo(count)];
+                    for (int i = 0; i < count; i++) partScratch[i] = instances.data[i] * part.local;
                     data = partScratch;
                 }
 
+                int lod = part.lodByDetail[detail];
                 for (int sub = 0; sub < part.mesh.subMeshCount; sub++)
                 {
                     Material mat = part.materials[sub];
@@ -1069,43 +1173,46 @@ namespace Wildwing.Environment.Vegetation
                         worldBounds = bounds,
                         shadowCastingMode = shadows,
                         receiveShadows = true,
-                        layer = gameObject.layer
+                        layer = gameObject.layer,
+                        forceMeshLod = (short)lod
                     };
                     DrawChunks(rp, part.mesh, sub, data, count);
                 }
+                trianglesLastFrame += count * part.trianglesByDetail[detail];
             }
         }
 
         private void DrawFar(Proto p, Quaternion billboard)
         {
-            if (p.farCount == 0 || p.farTopMesh == null) return;
+            int count = p.far.count;
+            if (count == 0 || p.farTopMesh == null) return;
 
             // Copa vista desde arriba: usa la matriz de la instancia tal cual (con su giro aleatorio).
             RenderParams top = new RenderParams(p.farTopMat)
             {
                 worldBounds = worldBounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer
             };
-            DrawChunks(top, p.farTopMesh, 0, p.farBuffer, p.farCount);
+            DrawChunks(top, p.farTopMesh, 0, p.far.data, count);
 
             // Silueta lateral: misma posición y escala, pero orientada hacia la cámara.
-            EnsureCapacity(ref p.sideBuffer, p.farCount);
+            if (p.sideBuffer.Length < count) p.sideBuffer = new Matrix4x4[Mathf.NextPowerOfTwo(count)];
             Vector3 right = billboard * Vector3.right, forward = billboard * Vector3.forward;
-            for (int i = 0; i < p.farCount; i++)
+            for (int i = 0; i < count; i++)
             {
-                Matrix4x4 m = p.farBuffer[i];
-                float s = Mathf.Sqrt(m.m00 * m.m00 + m.m10 * m.m10 + m.m20 * m.m20);
-                Matrix4x4 o = Matrix4x4.identity;
-                o.m00 = right.x * s;   o.m10 = right.y * s;   o.m20 = right.z * s;
-                o.m01 = 0f;            o.m11 = s;             o.m21 = 0f;
-                o.m02 = forward.x * s; o.m12 = forward.y * s; o.m22 = forward.z * s;
-                o.m03 = m.m03;         o.m13 = m.m13;         o.m23 = m.m23;
-                p.sideBuffer[i] = o;
+                ref Matrix4x4 m = ref p.far.data[i];
+                ref Matrix4x4 o = ref p.sideBuffer[i];
+                float s = m.m11; // giro solo en Y y escala uniforme
+                o.m00 = right.x * s;   o.m10 = right.y * s;   o.m20 = right.z * s;   o.m30 = 0f;
+                o.m01 = 0f;            o.m11 = s;             o.m21 = 0f;            o.m31 = 0f;
+                o.m02 = forward.x * s; o.m12 = forward.y * s; o.m22 = forward.z * s; o.m32 = 0f;
+                o.m03 = m.m03;         o.m13 = m.m13;         o.m23 = m.m23;         o.m33 = 1f;
             }
             RenderParams side = new RenderParams(p.farSideMat)
             {
                 worldBounds = worldBounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer
             };
-            DrawChunks(side, p.farSideMesh, 0, p.sideBuffer, p.farCount);
+            DrawChunks(side, p.farSideMesh, 0, p.sideBuffer, count);
+            trianglesLastFrame += count * 4;
         }
 
         private static void DrawChunks(RenderParams rp, Mesh mesh, int submesh, Matrix4x4[] data, int count)
@@ -1115,27 +1222,6 @@ namespace Wildwing.Environment.Vegetation
         }
 
         // ------------------------------------------------------------------ utilidades
-
-        private static void AppendAll(List<Matrix4x4> list, ref Matrix4x4[] buffer, ref int count)
-        {
-            EnsureCapacity(ref buffer, count + list.Count);
-            list.CopyTo(0, buffer, count, list.Count);
-            count += list.Count;
-        }
-
-        private static void Append(Matrix4x4 m, ref Matrix4x4[] buffer, ref int count)
-        {
-            EnsureCapacity(ref buffer, count + 1);
-            buffer[count++] = m;
-        }
-
-        private static void EnsureCapacity(ref Matrix4x4[] buffer, int needed)
-        {
-            if (buffer.Length >= needed) return;
-            int size = buffer.Length;
-            while (size < needed) size *= 2;
-            System.Array.Resize(ref buffer, size);
-        }
 
         private static bool IsIdentity(Matrix4x4 m)
         {

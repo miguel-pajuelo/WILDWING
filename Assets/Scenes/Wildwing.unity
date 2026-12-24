@@ -249,10 +249,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &28291493
 BoxCollider:
@@ -645,10 +645,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &190927655
 BoxCollider:
@@ -1193,7 +1193,6 @@ GameObject:
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
   - component: {fileID: 330585548}
-  - component: {fileID: 330585549}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -1385,25 +1384,6 @@ MonoBehaviour:
   fieldOfView: 65
   maxSpeedFov: 80
   fovSmoothing: 3
---- !u!114 &330585549
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 330585543}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e0ffffad0d5c5d748a996551c53f8b23, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.CameraControl.CameraDistanceCuller
-  treeCullDistance: 380
-  rockCullDistance: 450
-  assignLayersOnStart: 1
-  vegetationRoots:
-  - Trees
-  rockRoots:
-  - Rocks
 --- !u!1 &356212948
 GameObject:
   m_ObjectHideFlags: 0
@@ -1444,10 +1424,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &356212950
 BoxCollider:
@@ -11216,61 +11196,6 @@ ParticleSystem:
         m_PostInfinity: 2
         m_RotationOrder: 4
     vectorLabel1_3: W
---- !u!1 &511794542
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 511794544}
-  - component: {fileID: 511794543}
-  m_Layer: 0
-  m_Name: RingTargetArrow
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &511794543
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 511794542}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e1ebf222c4be0744ba1d8566d162f442, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Rings.RingTargetArrow
-  bird: {fileID: 0}
-  distanceAhead: 2.1
-  heightAbove: 0.55
-  rightOffset: 0.35
-  arrowColor: {r: 1, g: 0.55, b: 0.05, a: 0.95}
-  arrowLength: 0.32
-  headLengthRatio: 0.45
-  headRadiusRatio: 0.2
-  shaftRadiusRatio: 0.08
-  shadowBrightness: 0.55
-  rotationSpeed: 12
---- !u!4 &511794544
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 511794542}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &542454106
 GameObject:
   m_ObjectHideFlags: 0
@@ -11311,10 +11236,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &542454108
 BoxCollider:
@@ -11451,10 +11376,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &552999973
 BoxCollider:
@@ -21536,10 +21461,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &833252849
 BoxCollider:
@@ -21759,10 +21684,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &888829855
 BoxCollider:
@@ -29137,10 +29062,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1074159022
 BoxCollider:
@@ -29277,10 +29202,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1101645077
 BoxCollider:
@@ -29768,10 +29693,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1142426998
 BoxCollider:
@@ -29908,10 +29833,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1262310458
 BoxCollider:
@@ -30048,10 +29973,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1294085449
 BoxCollider:
@@ -30278,10 +30203,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1364197363
 BoxCollider:
@@ -33005,10 +32930,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1552692961
 BoxCollider:
@@ -33145,10 +33070,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1569143413
 BoxCollider:
@@ -40664,10 +40589,10 @@ MonoBehaviour:
   enablePulse: 1
   rotateInnerField: 1
   enableDirectionFunnel: 1
-  materialStartGreen: {fileID: 0}
-  materialNextOrange: {fileID: 0}
-  materialFutureGray: {fileID: 0}
-  materialFinishGold: {fileID: 0}
+  materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
+  materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
+  materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
+  materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
   materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!65 &1827093899
 BoxCollider:
@@ -43523,7 +43448,6 @@ MonoBehaviour:
   - {fileID: 190927654}
   - {fileID: 1142426997}
   - {fileID: 542454107}
-  targetArrow: {fileID: 511794543}
   showHUD: 1
   showUpcomingRings: 1
   upcomingRingsVisible: 6
@@ -43898,4 +43822,3 @@ SceneRoots:
   - {fileID: 659887615}
   - {fileID: 649398837}
   - {fileID: 2034240370}
-  - {fileID: 511794544}

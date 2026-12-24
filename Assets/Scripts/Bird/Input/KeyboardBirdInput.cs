@@ -7,10 +7,10 @@ using UnityEngine.InputSystem;
 ///   W       -> planear (alas quietas, conserva velocidad)
 ///   S       -> frenar / air-brake (cuerpo vertical, alas abiertas aleteando)
 ///   A / D   -> girar
-///   Espacio / clic izquierdo -> un aleteo por pulsación (no repite al mantener), siempre a fuerza 1
+///   Espacio / clic izquierdo -> un aleteo por pulsación (no repite al mantener)
 ///   Shift   -> picado
 ///
-/// Los ejes se suavizan para parecerse a lo que dará la cámara (valores continuos).
+/// Los ejes se suavizan para que el control sea progresivo (valores continuos).
 /// </summary>
 public class KeyboardBirdInput : BirdInputSource
 {
@@ -25,7 +25,7 @@ public class KeyboardBirdInput : BirdInputSource
         Keyboard kb = Keyboard.current;
         if (kb == null) { current = BirdInput.None; return; }
 
-        // Aletazo: se guarda hasta que el controlador lo lea (una pulsación o un clic = un aleteo a fuerza 1).
+        // Aletazo: se guarda hasta que el controlador lo lea (una pulsación o un clic = un aleteo).
         if (kb.spaceKey.wasPressedThisFrame) flapPending = true;
         Mouse mouse = Mouse.current;
         if (mouse != null && mouse.leftButton.wasPressedThisFrame) flapPending = true;
@@ -49,8 +49,6 @@ public class KeyboardBirdInput : BirdInputSource
     {
         BirdInput result = current;
         result.Flap = flapPending; // un aleteo puntual por pulsación
-        result.FlapStrength = 1f;  // teclado/ratón: todo o nada
-        result.HasFlapAim = false; // dirección normal (subida + avance)
         flapPending = false;
         return result;
     }

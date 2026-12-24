@@ -31,8 +31,7 @@ namespace Wildwing.Editor
     /// </summary>
     public static class TutorialCircuitBuilder
     {
-        private const string ScenePath = "Assets/Scenes/Wildwing.unity";
-        private const string InnerFieldMaterialPath = "Assets/Art/Rings/Materials/M_Ring_InnerField.mat";
+        private const string MaterialDir = "Assets/Art/Rings/Materials";
         private const float MinClearanceAboveTerrain = 25f;
         private const string TutorialCourseName = "Circuito Tutorial";
         private const string LegacyCourseName = "Ruta 1"; // ruta de prueba original de 4 aros
@@ -104,7 +103,7 @@ namespace Wildwing.Editor
         {
             if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
 
-            foreach (var course in Object.FindObjectsByType<FlightRingCourse>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var course in Object.FindObjectsByType<FlightRingCourse>(FindObjectsInactive.Include))
             {
                 if (course == null || EditorUtility.IsPersistent(course)) continue;
 
@@ -140,25 +139,6 @@ namespace Wildwing.Editor
             Selection.activeGameObject = course.gameObject;
         }
 
-        /// <summary>
-        /// Punto de entrada para modo batch:
-        /// Unity.exe -batchmode -projectPath ... -executeMethod Wildwing.Editor.TutorialCircuitBuilder.BuildFromCommandLine -quit
-        /// </summary>
-        public static void BuildFromCommandLine()
-        {
-            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            FlightRingCourse course = Object.FindAnyObjectByType<FlightRingCourse>();
-            if (course == null)
-            {
-                course = new GameObject("[COURSE] Circuito_Tutorial").AddComponent<FlightRingCourse>();
-            }
-
-            Build(course);
-            EditorSceneManager.MarkSceneDirty(scene);
-            bool saved = EditorSceneManager.SaveScene(scene);
-            Debug.Log($"[TutorialCircuitBuilder] Circuito generado con {course.rings.Count} aros. Escena guardada: {saved}");
-        }
-
         /// <summary>Borra los aros actuales del circuito y crea los del trazado tutorial.</summary>
         public static void Build(FlightRingCourse course)
         {
@@ -175,7 +155,7 @@ namespace Wildwing.Editor
 
             // 1b. Eliminar aros sueltos de la misma escena que no pertenecen a ninguna ruta
             //     (p. ej. copias de "Ring_Start_Green" en la raíz): no funcionan y solo estorban.
-            foreach (var r in Object.FindObjectsByType<FlightRing>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (var r in Object.FindObjectsByType<FlightRing>(FindObjectsInactive.Include))
             {
                 if (r == null || r.gameObject.scene != course.gameObject.scene) continue;
                 if (r.GetComponentInParent<FlightRingCourse>(true) != null) continue;
@@ -195,7 +175,7 @@ namespace Wildwing.Editor
             course.transform.SetPositionAndRotation(Layout[0].position, Quaternion.identity);
             course.transform.localScale = Vector3.one;
 
-            Material innerMat = AssetDatabase.LoadAssetAtPath<Material>(InnerFieldMaterialPath);
+            Material LoadMat(string matName) => AssetDatabase.LoadAssetAtPath<Material>($"{MaterialDir}/{matName}.mat");
             Terrain terrain = Terrain.activeTerrain;
 
             // 3. Crear los aros en orden (el orden de hermanos define la secuencia)
@@ -219,7 +199,11 @@ namespace Wildwing.Editor
 
                 FlightRing ring = ringGo.AddComponent<FlightRing>();
                 ring.hint = wp.hint;
-                if (innerMat != null) ring.materialInnerField = innerMat;
+                ring.materialStartGreen = LoadMat("M_Ring_Green");
+                ring.materialNextOrange = LoadMat("M_Ring_Orange");
+                ring.materialFutureGray = LoadMat("M_Ring_Gray");
+                ring.materialFinishGold = LoadMat("M_Ring_Gold");
+                ring.materialInnerField = LoadMat("M_Ring_InnerField");
                 ring.SetupComponents();
                 created.Add(ring);
             }

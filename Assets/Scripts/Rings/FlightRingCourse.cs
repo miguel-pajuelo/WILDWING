@@ -14,7 +14,7 @@ namespace Wildwing.Rings
 
     /// <summary>
     /// Controlador padre de la ruta de aros de vuelo.
-    /// Gestiona la secuencia de aros, el tiempo total configurable, la flecha naranja de rumbo,
+    /// Gestiona la secuencia de aros, el tiempo total configurable,
     /// la lógica automática de estados (Verde -> Naranja -> Gris -> Dorado) y el HUD.
     /// </summary>
     [ExecuteInEditMode]
@@ -40,10 +40,6 @@ namespace Wildwing.Rings
         [Header("Aros de la Ruta")]
         [Tooltip("Lista ordenada de aros que componen el circuito.")]
         public List<FlightRing> rings = new List<FlightRing>();
-
-        [Header("Flecha Guía Naranja")]
-        [Tooltip("Referencia opcional a la flecha naranja. Si está vacía, se crea/busca automáticamente.")]
-        public RingTargetArrow targetArrow;
 
         [Header("HUD y Visualización")]
         [Tooltip("Mostrar información de la carrera (tiempo y aro actual) en pantalla.")]
@@ -156,7 +152,6 @@ namespace Wildwing.Rings
         {
             RebuildCourseFromChildren();
             ResetCourse();
-            EnsureTargetArrow();
         }
 
         /// <summary>
@@ -253,11 +248,6 @@ namespace Wildwing.Rings
             bannerTimer = 4.0f;
 
             ApplyRolesToRings();
-
-            if (targetArrow != null)
-            {
-                targetArrow.SetTarget(null, false);
-            }
         }
 
         public void StartCourse()
@@ -279,7 +269,6 @@ namespace Wildwing.Rings
 
             // El aro verde se oculta y aparece únicamente el siguiente objetivo.
             ApplyRolesToRings();
-            UpdateTargetArrow();
             ShowBanner(BuildTargetBanner("¡Ruta iniciada!"), 4.5f);
         }
 
@@ -325,7 +314,6 @@ namespace Wildwing.Rings
                         FlightRingAudio.PlayRingPass(pitch);
 
                         ApplyRolesToRings();
-                        UpdateTargetArrow();
                         ShowBanner(BuildTargetBanner($"¡Aro {currentRingIndex - 1}/{RingsAfterStart} cruzado!"), 3.5f);
                     }
                 }
@@ -338,11 +326,6 @@ namespace Wildwing.Rings
             FlightRingAudio.PlayFinishFanfare();
 
             ApplyRolesToRings();
-
-            if (targetArrow != null)
-            {
-                targetArrow.SetTarget(null, false);
-            }
 
             // Notificar al nido para desbloquear el siguiente huevo
             string eggMsg = "";
@@ -375,11 +358,6 @@ namespace Wildwing.Rings
             ApplyRolesToRings(); // ocultar el aro objetivo
             ShowBanner("¡TIEMPO AGOTADO!\nVuelve al inicio para reintentar.", 4.5f);
             FlightRingAudio.PlayTimeoutWarning();
-
-            if (targetArrow != null)
-            {
-                targetArrow.SetTarget(null, false);
-            }
 
             // Reiniciar tras breve pausa
             Invoke(nameof(ResetCourse), 4.5f);
@@ -414,71 +392,35 @@ namespace Wildwing.Rings
             }
         }
 
-        private void UpdateTargetArrow()
-        {
-            EnsureTargetArrow();
-            if (targetArrow == null) return;
-
-            if (state == CourseState.InProgress && currentRingIndex < rings.Count)
-            {
-                FlightRing targetRing = rings[currentRingIndex];
-                if (targetRing != null)
-                {
-                    targetArrow.SetTarget(targetRing.transform, true);
-                }
-            }
-            else
-            {
-                targetArrow.SetTarget(null, false);
-            }
-        }
-
-        private void EnsureTargetArrow()
-        {
-            if (targetArrow != null) return;
-
-            targetArrow = FindAnyObjectByType<RingTargetArrow>();
-            if (targetArrow == null)
-            {
-                GameObject arrowObj = new GameObject("RingTargetArrow");
-                targetArrow = arrowObj.AddComponent<RingTargetArrow>();
-            }
-        }
-
         public void ShowBanner(string message, float duration = 3.0f)
         {
             statusBanner = message;
             bannerTimer = duration;
         }
 
+        // Estilos del HUD (se crean una vez: crearlos en cada OnGUI generaba basura en todos los fotogramas)
+        private GUIStyle boxStyle, timeStyle, bannerStyle, infoStyle, startStyle;
+
+        private void EnsureHudStyles()
+        {
+            if (boxStyle != null) return;
+
+            boxStyle = new GUIStyle(GUI.skin.box) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            timeStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            bannerStyle = new GUIStyle(timeStyle) { wordWrap = true };
+            infoStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
+            infoStyle.normal.textColor = new Color(1f, 0.75f, 0.35f);
+            startStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            startStyle.normal.textColor = new Color(0.35f, 1f, 0.5f);
+        }
+
         private void OnGUI()
         {
             if (!showHUD || !Application.isPlaying) return;
-            if (VisionStartGate.IsSecurityScreenVisible) return;   // no pintar encima del panel de seguridad
+            if (Event.current.type != EventType.Repaint) return; // solo dibuja: sin pasadas de layout ni de ratón
 
-            // Estilos del HUD
-            GUIStyle boxStyle = new GUIStyle(GUI.skin.box)
-            {
-                fontSize = 15,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            GUIStyle timeStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
+            EnsureHudStyles();
             timeStyle.normal.textColor = (totalTime > 0f && remainingTime < 10f) ? new Color(1f, 0.25f, 0.25f) : Color.white;
-
-            GUIStyle bannerStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 20,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
             bannerStyle.normal.textColor = (state == CourseState.Completed) ? new Color(1f, 0.88f, 0.25f) :
                                            (state == CourseState.TimedOut) ? new Color(1f, 0.3f, 0.3f) : new Color(0.2f, 0.95f, 0.4f);
 
@@ -505,8 +447,6 @@ namespace Wildwing.Rings
 
                 if (!string.IsNullOrEmpty(nextInfo))
                 {
-                    GUIStyle infoStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
-                    infoStyle.normal.textColor = new Color(1f, 0.75f, 0.35f);
                     GUI.Label(new Rect(panelX, panelY + 64, panelW, 22), nextInfo, infoStyle);
                 }
             }
@@ -521,8 +461,6 @@ namespace Wildwing.Rings
                     float panelW = 300f;
                     float panelX = (screenW - panelW) * 0.5f;
                     GUI.Box(new Rect(panelX, 18f, panelW, 32f), GUIContent.none);
-                    GUIStyle startStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-                    startStyle.normal.textColor = new Color(0.35f, 1f, 0.5f);
                     GUI.Label(new Rect(panelX, 18f, panelW, 32f), startInfo, startStyle);
                 }
             }

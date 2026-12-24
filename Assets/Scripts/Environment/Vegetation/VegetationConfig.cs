@@ -115,6 +115,10 @@ namespace Wildwing.Environment.Vegetation
         public float cellSize = 100f;
         [Tooltip("Hasta esta distancia los árboles se dibujan con su malla real.")]
         public float treeNearDistance = 150f;
+        [Tooltip("Distancias (m) a las que la malla del árbol baja a detalle medio (X) y bajo (Y). Más bajo = más FPS volando a ras de los árboles.")]
+        public Vector2 treeLodDistances = new Vector2(30f, 70f);
+        [Tooltip("Lo mismo para los arbustos, que son mucho más pequeños en pantalla.")]
+        public Vector2 shrubLodDistances = new Vector2(12f, 40f);
         [Tooltip("Hasta esta distancia se dibujan las siluetas simplificadas (low-poly) de los árboles.")]
         public float treeFarDistance = 1500f;
         public float shrubDistance = 180f;

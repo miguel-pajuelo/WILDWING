@@ -123,8 +123,8 @@ public class BirdCameraFollow : MonoBehaviour
              "OpenXR no deja recentrar desde la app, así que se hace por software.")]
     [SerializeField] private bool recenterXRPitchToo = false;
 
-    [Tooltip("Seguir renderizando aunque la ventana de Unity pierda el foco (p. ej. al abrirse la ventana de la cámara " +
-             "de detección o al tocar SteamVR). Si no, SteamVR deja de recibir imágenes y muestra el nombre de la app en grande.")]
+    [Tooltip("Seguir renderizando aunque la ventana de Unity pierda el foco (p. ej. al " +
+             "tocar SteamVR). Si no, SteamVR deja de recibir imágenes y muestra el nombre de la app en grande.")]
     [SerializeField] private bool keepRunningInBackground = true;
 
     [Tooltip("La tecla R recentra aunque la ventana de Unity no tenga el foco (Windows).")]
@@ -218,8 +218,6 @@ public class BirdCameraFollow : MonoBehaviour
     [SerializeField] private float fovSmoothing = 4f;
 
     public bool IsIVRyActive => isIVRyActive;
-    /// <summary>Cámara que se renderiza en el visor (la usa VisionHud para colgar su panel 3D en modo VR).</summary>
-    public Camera ViewCamera => cam;
     public bool IsSideBySideVR => sideBySideVR;
     public bool IsFirstPersonMode => firstPersonMode;
     public float IPD => ipd;
@@ -237,6 +235,7 @@ public class BirdCameraFollow : MonoBehaviour
     private float heightVelocity, lookUpVelocity;
     private float collisionDistanceFactor = 1f; // 1 = sin obstáculo; < 1 = acercada por colisión
     private float collisionFactorVelocity;
+    private readonly System.Collections.Generic.List<XRDisplaySubsystem> xrDisplays = new System.Collections.Generic.List<XRDisplaySubsystem>();
     private readonly RaycastHit[] collisionHits = new RaycastHit[16];
 
     // Mirada libre
@@ -275,7 +274,7 @@ public class BirdCameraFollow : MonoBehaviour
         cam = GetComponent<Camera>();
         defaultDistance = distance; // la tecla R vuelve a esta distancia
 
-        // Sin esto, al perder el foco la ventana (cámara de detección, SteamVR...) Unity deja de renderizar
+        // Sin esto, al perder el foco la ventana (SteamVR...) Unity deja de renderizar
         // y SteamVR muestra en el visor la pantalla de carga con "Bird SImulation" en grande.
         if (keepRunningInBackground)
         {
@@ -500,7 +499,7 @@ public class BirdCameraFollow : MonoBehaviour
             }
         }
 
-        // Si no hay iVRy o no hay casco: Modo normal con gestos de la webcam
+        // Si no hay iVRy o no hay casco: modo normal
         OnVRNotConnected();
     }
 
@@ -509,11 +508,10 @@ public class BirdCameraFollow : MonoBehaviour
         var headDevice = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head);
         if (headDevice.isValid) return true;
 
-        var displays = new System.Collections.Generic.List<UnityEngine.XR.XRDisplaySubsystem>();
-        SubsystemManager.GetSubsystems(displays);
-        for (int i = 0; i < displays.Count; i++)
+        SubsystemManager.GetSubsystems(xrDisplays); // lista reutilizada: esto se llama en cada fotograma
+        for (int i = 0; i < xrDisplays.Count; i++)
         {
-            if (displays[i].running) return true;
+            if (xrDisplays[i].running) return true;
         }
 
         if (UnityEngine.XR.XRSettings.isDeviceActive) return true;
@@ -524,7 +522,7 @@ public class BirdCameraFollow : MonoBehaviour
     private void OnVRConnected(string reason)
     {
         isIVRyActive = true;
-        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] VR CONECTADO ({reason}): iVRy activo. Cámara en Cabina. Control por gestos de cámara web activo.</b></color>");
+        Debug.Log($"<color=#00FF88><b>[BirdCameraFollow] VR CONECTADO ({reason}): iVRy activo. Cámara en Cabina.</b></color>");
 
         if (sideBySideVR)
         {
@@ -537,7 +535,7 @@ public class BirdCameraFollow : MonoBehaviour
     private void OnVRNotConnected()
     {
         isIVRyActive = false;
-        Debug.Log("<color=#FFD700><b>[BirdCameraFollow] Sin conexión iVRy / VR. MODO NORMAL ACTIVO: Pantalla completa con control por gestos (webcam).</b></color>");
+        Debug.Log("<color=#FFD700><b>[BirdCameraFollow] Sin conexión iVRy / VR. MODO NORMAL ACTIVO: pantalla completa.</b></color>");
 
         if (sideBySideVR)
         {
@@ -565,10 +563,6 @@ public class BirdCameraFollow : MonoBehaviour
             GameObject hudObj = new GameObject("FlightDebugHUD");
             hudObj.AddComponent<FlightDebugHUD>();
         }
-
-        // Culling por distancia de árboles/rocas (si la escena no lo tiene ya en la cámara).
-        if (cam != null && GetComponent<Wildwing.CameraControl.CameraDistanceCuller>() == null)
-            gameObject.AddComponent<Wildwing.CameraControl.CameraDistanceCuller>();
     }
 
     [ContextMenu("Snap To Target")]
@@ -827,7 +821,7 @@ public class BirdCameraFollow : MonoBehaviour
 
     private void Update()
     {
-        // R funciona también sin foco en la ventana de Unity (p. ej. con la ventana de la cámara delante)
+        // R funciona también sin foco en la ventana de Unity (p. ej. con SteamVR delante)
         if (BackgroundRecenterKeyPressed())
         {
             RecenterHeadView();
