@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using UnityEngine;
 using Wildwing.Core;
 using Wildwing.Environment;
 using Wildwing.Escape;
 using Wildwing.Falcon;
 using Wildwing.Rings;
+using Wildwing.Starlings;
 using Random = System.Random;
 
 namespace Wildwing.Heist
@@ -29,6 +31,7 @@ namespace Wildwing.Heist
         [Header("Piezas")]
         [SerializeField] private PlayerThief thief;
         [SerializeField] private FalconFlock falcons;
+        [SerializeField] private StarlingSky starlings;
         [SerializeField] private EscapeRings rings;
         [SerializeField] private DroppedEgg droppedEgg;
         [SerializeField] private ObjectiveBeacon beacon;
@@ -45,6 +48,7 @@ namespace Wildwing.Heist
         public HeistConfig Config => config;
         public PlayerThief Thief => thief;
         public FalconFlock Falcons => falcons;
+        public StarlingSky Starlings => starlings;
         public EscapeRings Rings => rings;
         public DroppedEgg DroppedEgg => droppedEgg;
         public ObjectiveBeacon Beacon => beacon;
@@ -73,6 +77,10 @@ namespace Wildwing.Heist
             falcons.PreyHit += OnPreyHit;
             falcons.NearMiss += OnNearMiss;
             falcons.StoopStarted += OnStoopStarted;
+            falcons.EggPickedUp += OnEggPickedUp;
+            falcons.EggReturned += ReturnEgg;
+            starlings.CoverStarted += OnCoverStarted;
+            starlings.CoverEnded += OnCoverEnded;
         }
 
         private void OnDisable()
@@ -80,6 +88,10 @@ namespace Wildwing.Heist
             falcons.PreyHit -= OnPreyHit;
             falcons.NearMiss -= OnNearMiss;
             falcons.StoopStarted -= OnStoopStarted;
+            falcons.EggPickedUp -= OnEggPickedUp;
+            falcons.EggReturned -= ReturnEgg;
+            starlings.CoverStarted -= OnCoverStarted;
+            starlings.CoverEnded -= OnCoverEnded;
             Time.timeScale = 1f;
         }
 
@@ -118,6 +130,7 @@ namespace Wildwing.Heist
             Vector3 toNest = FalconNestPosition - HomePosition;
             thief.Respawn(HomePosition + Vector3.up * spawnHeight, Mathf.Atan2(toNest.x, toNest.z) * Mathf.Rad2Deg);
             falcons.ResetToNest(Stage);
+            starlings.Begin(thief.Body, falcons.Falcons.Select(falcon => falcon.transform).ToList());
         }
 
         public void StartMatch()
@@ -139,13 +152,14 @@ namespace Wildwing.Heist
             BeginEscape(direct * 1.3f, thief.Body.position);
         }
 
-        /// <summary>El jugador no llegó a tiempo: el huevo caído vuelve al nido del halcón.</summary>
-        public void ReturnEgg()
+        /// <summary>Los halcones han llevado el huevo de vuelta a su nido.</summary>
+        private void ReturnEgg()
         {
+            if (Phase is not LostEggState) return;
             droppedEgg.Hide();
             falconNest.SetEggs(falconNest.EggCount + 1);
             falcons.StandDown(Stage);
-            Announce("El huevo ha vuelto al nido del halcón", 3.5f);
+            Announce("El huevo está otra vez en su nido", 3.5f);
             machine.ChangeState(new StealState(this));
         }
 
@@ -227,7 +241,15 @@ namespace Wildwing.Heist
             thief.DropEgg();
             rings.End();
             droppedEgg.Drop(thief.Body.position, Terrain);
-            machine.ChangeState(new DroppedEggState(this));
+            machine.ChangeState(new LostEggState(this));
+            falcons.OnEggDropped(droppedEgg.transform);
+        }
+
+        private void OnEggPickedUp()
+        {
+            if (Phase is not LostEggState) return;
+            droppedEgg.AttachTo(falcons.Carrier.transform);
+            Announce($"El {falcons.Carrier.Tactic.Name} se lleva el huevo\nQuítaselo en el aire o espera en su nido", 4f);
         }
 
         private void OnNearMiss()
@@ -239,7 +261,19 @@ namespace Wildwing.Heist
 
         private void OnStoopStarted(FalconController falcon)
         {
-            if (Phase is PlayingState) Announce($"¡{falcon.Tactic.Name} en picado!\nGira en el último momento", 1.4f);
+            if (Phase is PlayingState) Announce($"¡{falcon.Tactic.Name} al ataque!\nGira en el último momento", 1.4f);
         }
+
+        // ------------------------------------------------------------------ estorninos
+
+        private void OnCoverStarted()
+        {
+            thief.IsHidden = true;
+            if (Phase is not PlayingState) return;
+            thief.Bird.ApplyBoost(Mathf.Max(config.coverBoostSpeed, thief.Bird.Speed + 8f), config.coverBoostTime);
+            Announce("Escondido entre los estorninos\nLos halcones no te ven", 2f);
+        }
+
+        private void OnCoverEnded() => thief.IsHidden = false;
     }
 }

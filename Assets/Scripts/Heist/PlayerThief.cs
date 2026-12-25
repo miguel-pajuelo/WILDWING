@@ -18,6 +18,8 @@ namespace Wildwing.Heist
         public Rigidbody Body { get; private set; }
         public bool HasEgg { get; private set; }
         public bool IsVulnerable => Time.time >= invulnerableUntil;
+        /// <summary>Va dentro de una bandada de estorninos: los halcones no lo distinguen.</summary>
+        public bool IsHidden { get; set; }
 
         private void Awake()
         {

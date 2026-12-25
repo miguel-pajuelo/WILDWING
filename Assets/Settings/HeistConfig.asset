@@ -16,9 +16,11 @@ MonoBehaviour:
   timeLimit: 600
   stealRadius: 18
   deliverRadius: 24
-  recoverRadius: 14
+  recoverRadius: 11
   invulnerableTime: 4
-  droppedEggLifetime: 25
+  snatchRadius: 9
+  coverBoostSpeed: 82
+  coverBoostTime: 2.5
   stages:
   - flight:
       chaseSpeed: 70

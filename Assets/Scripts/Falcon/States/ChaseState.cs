@@ -5,13 +5,17 @@ namespace Wildwing.Falcon
     {
         public ChaseState(FalconController falcon) : base(falcon) { }
 
-        public override void Enter() => Falcon.Flock.NoticeIntruder();
+        public override void Enter()
+        {
+            Falcon.Flock.NoticeIntruder();
+            Falcon.Tactic.Begin();
+        }
 
         protected override void Update(float deltaTime)
         {
             if (!Falcon.IsPreyInTerritory)
             {
-                Falcon.ChangeState(new ReturnState(Falcon));
+                Falcon.StopHunting();
                 return;
             }
             if (!Falcon.Perception.TracksPrey)

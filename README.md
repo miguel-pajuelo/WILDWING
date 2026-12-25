@@ -10,11 +10,12 @@ Abre el proyecto con **Unity 6 (`6000.6.8f1`)**, carga [`Assets/Scenes/Wildwing.
 
 1. **Sube** al nido de los halcones (columna de luz naranja). Se turnan para vigilarlo y los demás rondan cerca; en el relevo se queda solo unos segundos, y el marcador lo avisa. Si te ven sin huevo, tardan un poco en atacar: entra deprisa.
 2. **Coge un huevo** pasando por encima. Pesa: vuelas algo peor.
-3. **Huye por los aros.** Cada uno te acelera. La ruta cambia en cada robo y está calculada para dejar atrás al halcón que te sigue, a veces por muy poco. Los otros tres atacan de frente, de lado y desde arriba: seguir los aros sin mirar no basta.
-4. **Esquiva** girando en el último momento: en picado, los halcones casi no pueden girar.
-5. **Entrega** el huevo en tu nido (columna verde). Con cada entrega los halcones son más rápidos y atacan más seguido, y la huida es más larga. En cada partida los nidos aparecen en otra zona del mapa.
+3. **Huye por los aros.** Cada uno te acelera; vale cualquiera encendido (naranja, verde o dorado), en el orden que quieras. La ruta cambia en cada robo y está calculada para dejar atrás al halcón que te sigue, a veces por muy poco. Los otros tres te cortan el paso, te vienen de frente y se te pegan al ala: seguir los aros sin mirar no basta.
+4. **Esquiva** girando en el último momento: una vez lanzados, los halcones casi no pueden girar.
+5. **Escóndete** en una bandada de estorninos: te empuja, te acompaña unos segundos y los halcones te pierden de vista.
+6. **Entrega** el huevo en tu nido (columna verde). Con cada entrega los halcones son más rápidos y atacan más seguido, y la huida es más larga. En cada partida los nidos aparecen en otra zona del mapa.
 
-**Ganas** con los 4 huevos en tu nido. **Pierdes** con 3 golpes o si se acaban los 10 minutos. Si te golpean con un huevo, se te cae: tienes 25 s para recuperarlo.
+**Ganas** con los 4 huevos en tu nido. **Pierdes** con 3 golpes o si se acaban los 10 minutos. Si te golpean con un huevo, se te cae: el halcón más cercano lo coge (si te ha golpeado él, en el acto) y los demás lo escoltan de vuelta a su nido. Puedes quitárselo en el aire (arriesgado: los escoltas salen a por ti) o esperar y volver a robarlo en el nido.
 
 ### Los cuatro halcones
 
@@ -24,8 +25,14 @@ Cada uno caza a su manera, como los fantasmas del Pac-Man. Su nombre y su color 
 | --- | --- | --- |
 | **Perseguidor** (rojo) | Va detrás de ti y gana altura hasta que tiene un buen picado. | Los aros lo dejan atrás. |
 | **Interceptor** (rosa) | Calcula por qué punto de tu ruta de aros (o de camino a tu nido) puede pasar antes que tú, y te ataca de frente. | Sal de la línea de los aros justo antes de cruzarte con él. |
-| **Cazador de altura** (azul) | Te acompaña desde más de 100 m por encima y cae casi en vertical hacia donde vas a estar. | Es el que peor corrige: gira cuando ya esté cayendo. |
-| **Flanqueador** (naranja) | Se coloca en el lado contrario al Perseguidor y entra de costado. Gira mejor que los demás. | Gira hacia él, no en contra. |
+| **Embestidor** (azul) | Te adelanta, coge unos 300 m de ventaja, da media vuelta y viene hacia ti de frente. | Aguanta y apártate en el último momento. |
+| **Acosador** (naranja) | Vuela a tu lado, a la vista y a tu velocidad, y se va arrimando. | Cuando se abre de golpe es que va a atacar: gira entonces. |
+
+Cuanto más cerca tienes al que te persigue, más rápido se oye latir el corazón.
+
+### Los estorninos
+
+Seis bandadas recorren el mapa, pero solo se ve y se calcula la más cercana: 4000 pájaros. Se mueven con el algoritmo **boids** (Craig Reynolds, 1987): nadie dirige al conjunto, cada pájaro mira a sus vecinos y sigue tres reglas: no chocar, ir en su misma dirección y no alejarse. Una rejilla evita comparar a todos con todos, el cálculo se reparte entre los núcleos del procesador (Job System y Burst) y las alas se mueven en el shader. Después de esconderte, la bandada descansa 20 s.
 
 ---
 
@@ -44,6 +51,7 @@ WILDWING/
 │       ├── Core/                              # Máquina de estados y consultas al terreno
 │       ├── Heist/                             # Partida: reglas, fases (State), marcador e interfaz
 │       ├── Falcon/                            # IA de los halcones: percepción, estados (States), tácticas de caza (Tactics), bandada y vuelo
+│       ├── Starlings/                         # Bandadas de estorninos (boids) que esconden al jugador
 │       ├── Escape/                            # Rutas de huida procedurales y su ajuste contra el perseguidor
 │       ├── Rings/                             # Aros y audio
 │       └── Editor/                            # Herramientas de editor para el nido

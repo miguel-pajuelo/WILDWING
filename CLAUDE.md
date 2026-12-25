@@ -25,7 +25,7 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - `README.md`: visión general, flujo del juego y controles. Léelo primero.
 - `Assets/Scenes/Wildwing.unity`: escena principal.
 - `Assets/Resources/WildwingFX/`: configuración de vegetación (`VegetationConfig`) y ríos (`RiverConfig`).
-- `Assets/Scripts/`: código propio (`Bird`, `Bird/Input`, `Camera`, `Core`, `Environment`, `Escape`, `Falcon`, `Heist`, `Rings`,
+- `Assets/Scripts/`: código propio (`Bird`, `Bird/Input`, `Camera`, `Core`, `Environment`, `Escape`, `Falcon`, `Heist`, `Rings`, `Starlings`,
   `Rendering`, `Editor`).
 - `Assets/Settings/HeistConfig.asset`: reglas de la partida y dificultad por huevo.
 - `Assets/ZNS3D` y `Assets/Zacxophone`: paquetes de terceros.
@@ -59,8 +59,17 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
   con la bandada, nunca con un halcón suelto. Para probar con menos halcones basta con quitar elementos de su lista `styles`.
 - Todos los halcones comparten estados, visión y vuelo; solo cambia su `HuntTactic` (`Falcon/Tactics`, patrón Strategy). Un
   halcón nuevo = una táctica nueva + un valor de `HuntStyle`; no añadas `if` por tipo de halcón en los estados.
-- Interceptor y Cazador de altura apuntan a la ruta de aros (`IPreyForecast`) a propósito: castigan a quien la sigue a ciegas.
+- El Embestidor y el Acosador están pensados para dar miedo **a la vista** (de frente y pegado al ala). No los cambies por ataques
+  que el jugador no pueda ver venir, como un picado desde muy arriba: el usuario los descartó.
+- Interceptor y Embestidor apuntan a la ruta de aros (`IPreyForecast`) a propósito: castigan a quien la sigue a ciegas.
   El resultado no se decide con dados: el azar solo cambia la situación (rutas, aros, turnos, reacción).
+- Convoy: al caerse un huevo, `FalconFlock.Carrier` es el más cercano: va a por él y lo lleva (`Falcon/States/ConvoyStates.cs`); los demás
+  escoltan. Mientras hay convoy, el "territorio" es una zona alrededor de `Carrier`, no del nido.
+- Aros (`EscapeRings`): vale cualquiera encendido, en cualquier orden. No vuelvas a exigir que se crucen en orden.
+- Estorninos (`Starlings/`): `StarlingSky` elige la bandada visible y avisa de la cobertura; no sabe nada de la partida, `HeistGame`
+  la conecta (`PlayerThief.IsHidden` + impulso). Los pájaros no son GameObjects: `Murmuration` los calcula con jobs de Burst y los
+  dibuja con `Graphics.RenderMeshInstanced`. `Starling.mat` debe conservar "Enable GPU Instancing".
+- El usuario no quiere bordes rojos en la pantalla: el peligro se transmite con el latido (`HeistTension`).
 - `FalconFlightModel` lo usan los halcones de la escena **y** `EscapeRouteValidator`, que simula la persecución y ajusta el
   impulso de los aros. Solo cuenta con el Perseguidor (el líder); de los demás se libra el jugador. Si cambias cómo vuela el halcón o el impulso de los aros, cambia en los dos: no lo dupliques.
 - Los halcones no hacen trampas: estados y tácticas solo usan lo que sabe `FalconPerception`, no la posición real del jugador

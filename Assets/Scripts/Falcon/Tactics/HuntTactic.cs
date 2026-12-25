@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Wildwing.Falcon
 {
     /// <summary>Forma de cazar de cada halcón, como los fantasmas del Pac-Man.</summary>
-    public enum HuntStyle { Pursuer, Interceptor, HighDiver, Flanker }
+    public enum HuntStyle { Pursuer, Interceptor, Charger, Stalker }
 
     /// <summary>
     /// Algoritmo de caza (patrón Strategy). Todos los halcones comparten vuelo, visión y estados;
@@ -21,11 +21,20 @@ namespace Wildwing.Falcon
 
         /// <summary>Velocidad de persecución respecto a la de la etapa.</summary>
         public virtual float SpeedFactor => 1f;
+        /// <summary>Lo mismo, mientras ataca.</summary>
+        public virtual float AttackSpeedFactor => SpeedFactor;
+        /// <summary>Cuánto mejor gira mientras no va lanzado. Al lanzarse no se aplica: siempre se le puede esquivar.</summary>
+        public virtual float ChaseAgility => 1f;
+        /// <summary>¿Espera su turno para atacar? Quien viene de frente no: se le ve desde lejos.</summary>
+        public virtual bool WaitsForTurn => true;
         /// <summary>Tiempo de respiro tras un ataque respecto al de la etapa.</summary>
         public virtual float RecoverFactor => 1f;
 
         /// <summary>Aptitudes propias a partir de las de la etapa.</summary>
         public virtual FalconFlightSettings Adapt(FalconFlightSettings stage) => stage;
+
+        /// <summary>Empieza (o vuelve a empezar) a perseguir.</summary>
+        public virtual void Begin() { }
 
         /// <summary>Punto al que volar mientras persigue.</summary>
         public abstract Vector3 ChooseTarget();
@@ -56,6 +65,22 @@ namespace Wildwing.Falcon
         protected Vector3 PreyAlongRoute(float seconds) =>
             Falcon.PredictPrey(PreyVelocity.magnitude * seconds) + (Prey - Falcon.PredictPrey(0f));
 
+        /// <summary>Primer punto de lo que le queda de ruta al que puede llegar con tantos metros de ventaja sobre el jugador.</summary>
+        protected bool TryCutOff(float headStart, out Vector3 point)
+        {
+            const float farthest = 1800f;
+            const float step = 60f;
+            float preySpeed = Mathf.Max(PreyVelocity.magnitude, 40f);
+            float ownSpeed = Falcon.CruiseSpeed * SpeedFactor;
+            for (float ahead = headStart + 80f; ahead <= farthest; ahead += step)
+            {
+                point = Falcon.PredictPrey(ahead);
+                if (Vector3.Distance(Position, point) / ownSpeed <= (ahead - headStart) / preySpeed) return true;
+            }
+            point = Vector3.zero;
+            return false;
+        }
+
         /// <summary>¿Lo alcanzaría a tiempo? Descarta los ataques sin opciones, como perseguirlo por detrás en pleno impulso.</summary>
         protected bool CanReach(float maxSeconds)
         {
@@ -66,8 +91,8 @@ namespace Wildwing.Falcon
         public static HuntTactic Create(HuntStyle style, FalconController falcon) => style switch
         {
             HuntStyle.Interceptor => new InterceptorTactic(falcon),
-            HuntStyle.HighDiver => new HighDiverTactic(falcon),
-            HuntStyle.Flanker => new FlankerTactic(falcon),
+            HuntStyle.Charger => new ChargerTactic(falcon),
+            HuntStyle.Stalker => new StalkerTactic(falcon),
             _ => new PursuerTactic(falcon),
         };
 
@@ -79,6 +104,10 @@ namespace Wildwing.Falcon
         protected Vector3 ToPrey => Prey - Position;
 
         protected bool IsFacingPrey(float maxAngle) => Vector3.Angle(Falcon.Flight.Direction, ToPrey) < maxAngle;
+
+        /// <summary>1 = va por la derecha del jugador, -1 = por la izquierda.</summary>
+        protected float SideOfPrey => Vector3.Dot(ToPrey, PreyRight) <= 0f ? 1f : -1f;
+        protected Vector3 PreyRight => Vector3.Cross(Vector3.up, PreyHeading);
 
         /// <summary>Hacia dónde avanza el jugador, en horizontal.</summary>
         protected Vector3 PreyHeading

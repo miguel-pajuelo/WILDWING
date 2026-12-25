@@ -5,7 +5,7 @@ using Wildwing.Falcon;
 namespace Wildwing.Heist
 {
     /// <summary>Interfaz de la partida: marcador, avisos, dónde está el objetivo, por dónde vienen los halcones y pantallas de inicio y fin.</summary>
-    [RequireComponent(typeof(HeistGame))]
+    [RequireComponent(typeof(HeistGame), typeof(HeistTension))]
     public class HeistHud : MonoBehaviour
     {
         private const float ReferenceHeight = 1080f;
@@ -14,9 +14,11 @@ namespace Wildwing.Heist
         private static readonly Color Gold = new Color(1f, 0.82f, 0.3f);
         private static readonly Color Danger = new Color(1f, 0.25f, 0.2f);
         private static readonly Color Calm = new Color(0.8f, 0.85f, 0.9f);
+        private static readonly Color Shelter = new Color(0.6f, 1f, 0.75f);
 
         private readonly List<Rect> labels = new List<Rect>(); // las ya colocadas en este fotograma
         private HeistGame game;
+        private HeistTension tension;
         private Camera view;
         private GUIStyle text;
         private string message = "";
@@ -24,7 +26,11 @@ namespace Wildwing.Heist
         private float hitFlash;
         private float width;
 
-        private void Awake() => game = GetComponent<HeistGame>();
+        private void Awake()
+        {
+            game = GetComponent<HeistGame>();
+            tension = GetComponent<HeistTension>();
+        }
 
         private void OnEnable()
         {
@@ -70,16 +76,17 @@ namespace Wildwing.Heist
 
         private void DrawReady()
         {
-            Rect box = Centered(900f, 560f);
+            Rect box = Centered(900f, 600f);
             Fill(box, Panel);
             Label(new Rect(box.x, box.y + 30f, box.width, 80f), "WILDWING", 64, Gold);
-            Label(new Rect(box.x + 50f, box.y + 115f, box.width - 100f, 170f),
+            Label(new Rect(box.x + 50f, box.y + 115f, box.width - 100f, 210f),
                   $"Roba los {game.Config.EggCount} huevos de los halcones y llévalos a tu nido, de uno en uno.\n" +
                   "Los aros te impulsan, pero no bastan: cada halcón caza a su manera.\n" +
-                  "Son más rápidos que tú y giran peor: esquívalos en el último momento.", 26, Color.white);
-            Label(new Rect(box.x + 50f, box.y + 295f, box.width - 100f, 150f),
+                  "Son más rápidos que tú y giran peor: esquívalos en el último momento.\n" +
+                  "Y si ves una bandada de estorninos, métete dentro: te esconde y te empuja.", 26, Color.white);
+            Label(new Rect(box.x + 50f, box.y + 335f, box.width - 100f, 150f),
                   "A / D  girar      Espacio  aletear y subir      Shift  picado\nW  planear      S  frenar", 24, Calm);
-            Label(new Rect(box.x, box.y + 460f, box.width, 60f), "Pulsa ENTER para empezar", 34, Gold);
+            Label(new Rect(box.x, box.y + 500f, box.width, 60f), "Pulsa ENTER para empezar", 34, Gold);
         }
 
         private void DrawGameOver(GameOverState over)
@@ -111,6 +118,8 @@ namespace Wildwing.Heist
             // Los aros ya se ven: solo se señalan si quedan fuera de la pantalla, para no tapar al pájaro.
             DrawMarker(game.Objective, $"{game.ObjectiveName}\n{distance:F0} m", Gold, scale, onlyOffScreen: game.Rings.HasNextRing);
             foreach (FalconController falcon in game.Falcons.Falcons) DrawFalconMarker(falcon, scale);
+            if (tension.Level > 0f && game.Starlings.TryGetShelter(out Vector3 shelter))
+                DrawMarker(shelter, $"Estorninos\n{Vector3.Distance(game.Thief.Body.position, shelter):F0} m", Shelter, scale);
 
             if (Time.time < messageUntil)
             {

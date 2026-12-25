@@ -36,9 +36,13 @@ namespace Wildwing.Heist
         [Tooltip("Tiempo total de la partida (s).")] public float timeLimit = 600f;
         [Tooltip("Distancia al nido del halcón para coger un huevo (m).")] public float stealRadius = 18f;
         [Tooltip("Distancia al nido propio para entregarlo (m).")] public float deliverRadius = 24f;
-        [Tooltip("Distancia para recuperar un huevo caído (m).")] public float recoverRadius = 14f;
+        [Tooltip("Distancia para recuperar un huevo caído (m).")] public float recoverRadius = 11f;
         [Tooltip("Segundos sin poder recibir otro golpe.")] public float invulnerableTime = 4f;
-        [Tooltip("Segundos para recuperar un huevo caído antes de que vuelva al nido del halcón.")] public float droppedEggLifetime = 25f;
+        [Tooltip("Distancia para quitarle el huevo al halcón que se lo lleva (m).")] public float snatchRadius = 9f;
+
+        [Header("Estorninos")]
+        [Tooltip("Velocidad mínima del impulso al meterse en una bandada (m/s).")] public float coverBoostSpeed = 82f;
+        [Tooltip("Segundos que dura ese impulso.")] public float coverBoostTime = 2.5f;
 
         [Header("Etapas (una por huevo)")]
         public HeistStage[] stages = Array.Empty<HeistStage>();

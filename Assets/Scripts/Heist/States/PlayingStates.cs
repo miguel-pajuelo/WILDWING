@@ -44,28 +44,25 @@ namespace Wildwing.Heist
         public override void Exit() => Game.Rings.End();
     }
 
-    /// <summary>El halcón le ha hecho soltar el huevo: hay unos segundos para recuperarlo.</summary>
-    public sealed class DroppedEggState : PlayingState
+    /// <summary>
+    /// Un golpe le ha hecho soltar el huevo. Puede recogerlo antes que los halcones, quitárselo en el aire al que se lo lleva
+    /// o esperar a que llegue a su nido y volver a robarlo.
+    /// </summary>
+    public sealed class LostEggState : PlayingState
     {
-        private float timeLeft;
+        public LostEggState(HeistGame game) : base(game) { }
 
-        public DroppedEggState(HeistGame game) : base(game) { }
-
-        public override void Enter()
-        {
-            timeLeft = Game.Config.droppedEggLifetime;
-            Game.Announce("¡Se te ha caído el huevo! Recupéralo", 3f);
-        }
+        public override void Enter() => Game.Announce("¡Te han hecho soltar el huevo!", 3f);
 
         public override void Tick(float deltaTime)
         {
-            Vector3 egg = Game.DroppedEgg.transform.position;
-            timeLeft -= deltaTime;
-            Game.SetObjective(egg, $"Huevo ({Mathf.CeilToInt(timeLeft)} s)");
-            Game.Beacon.Show(egg, new Color(1f, 0.9f, 0.3f));
+            DroppedEgg egg = Game.DroppedEgg;
+            Vector3 position = egg.transform.position;
+            Game.SetObjective(position, egg.IsCarried ? "Se llevan el huevo" : "Huevo caído");
+            Game.Beacon.Show(position, new Color(1f, 0.9f, 0.3f));
 
-            if (DistanceTo(egg) < Game.Config.recoverRadius && Game.Thief.IsVulnerable) Game.RecoverEgg();
-            else if (timeLeft <= 0f) Game.ReturnEgg();
+            float reach = egg.IsCarried ? Game.Config.snatchRadius : Game.Config.recoverRadius;
+            if (DistanceTo(position) < reach && Game.Thief.IsVulnerable) Game.RecoverEgg();
         }
     }
 }

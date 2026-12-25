@@ -9,5 +9,7 @@ namespace Wildwing.Falcon
         bool HasEgg { get; }
         /// <summary>Falso durante unos segundos después de cada golpe.</summary>
         bool IsVulnerable { get; }
+        /// <summary>¿Va escondido? Solo se le distingue desde muy cerca.</summary>
+        bool IsHidden { get; }
     }
 }

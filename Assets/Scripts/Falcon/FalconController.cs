@@ -20,6 +20,7 @@ namespace Wildwing.Falcon
         [Tooltip("Distancia al nido de las rondas: mínima y máxima (m).")] [SerializeField] private Vector2 patrolRadius = new Vector2(240f, 380f);
         [Tooltip("A más distancia que esta, el nido se considera sin vigilar (m).")] [SerializeField] private float unguardedDistance = 170f;
         [Tooltip("Si no le han robado nada, deja de perseguir a esta distancia del nido (m).")] [SerializeField] private float territoryRadius = 480f;
+        [Tooltip("Escoltando un huevo, ataca a quien se acerque a esta distancia del que lo lleva (m).")] [SerializeField] private float convoyRadius = 160f;
         [Tooltip("Velocidad de vuelta al nido (m/s). El jugador sube a unos 60: con más, el halcón siempre llega antes.")] [SerializeField] private float returnSpeed = 125f;
 
         [Header("Ataque")]
@@ -35,7 +36,8 @@ namespace Wildwing.Falcon
         private HeistStage stage;
         private Vector3 previousPosition;  // las del paso de física anterior, para dibujar entre medias
         private Vector3 previousDirection;
-        private FalconFlightSettings settings;
+        private FalconFlightSettings settings;        // lanzado
+        private FalconFlightSettings chaseSettings;   // el resto del tiempo
 
         /// <summary>Empieza un ataque en picado.</summary>
         public event Action StoopStarted;
@@ -59,6 +61,7 @@ namespace Wildwing.Falcon
         /// <summary>¿Le falta un huevo? Entonces persigue fuera de su territorio.</summary>
         public bool IsRobbed { get; private set; }
         public bool IsStooping => machine.Current is StoopState;
+        private bool IsCommitted => machine.Current is StoopState { IsCommitted: true };
         public bool IsHunting => machine.Current is ChaseState || IsStooping;
         public bool IsTucked { get; private set; }
 
@@ -78,7 +81,7 @@ namespace Wildwing.Falcon
         public float WatchHeight => watchHeight;
         public float ReturnSpeedFactor => returnSpeed / settings.chaseSpeed;
         public float CruiseSpeed => settings.chaseSpeed;
-        public float RecoverTime => stage.recoverTime * Tactic.RecoverFactor;
+        public float RecoverTime => stage.recoverTime * Tactic.RecoverFactor * (Flock.Carrier != null ? 0.6f : 1f);
         public float HitRadius => hitRadius;
         public float NearMissRadius => nearMissRadius;
 
@@ -123,6 +126,13 @@ namespace Wildwing.Falcon
             machine.ChangeState(new AlarmedState(this, stage.reactionDelay + extraDelay));
         }
 
+        /// <summary>El jugador ha soltado el huevo: uno baja a cogerlo y los demás lo escoltan.</summary>
+        public void OnEggDropped(Transform egg)
+        {
+            IsRobbed = false;
+            machine.ChangeState(Flock.Carrier == this ? new FetchEggState(this, egg) : new EscortState(this));
+        }
+
         /// <summary>El huevo ya no está en juego (entregado o devuelto): vuelve deprisa a proteger los que quedan.</summary>
         public void StandDown(HeistStage newStage)
         {
@@ -135,14 +145,25 @@ namespace Wildwing.Falcon
         private void SetStage(HeistStage newStage)
         {
             stage = newStage;
-            settings = Tactic.Adapt(newStage.flight);
+            settings = chaseSettings = Tactic.Adapt(newStage.flight);
+            chaseSettings.chaseTurnRate *= Tactic.ChaseAgility;
+            chaseSettings.diveTurnRate *= Tactic.ChaseAgility;
         }
 
         // ------------------------------------------------------------------ API para los estados
 
         public void ChangeState(IState next) => machine.ChangeState(next);
 
-        public bool IsPreyInTerritory => IsRobbed || Vector3.Distance(perception.PreyPosition, NestPosition) < territoryRadius;
+        /// <summary>Después de un ataque, sigue con la caza o, si hay un huevo que escoltar, vuelve a la formación.</summary>
+        public void ResumeHunt() => machine.ChangeState(Flock.Carrier != null ? new EscortState(this) : new ChaseState(this));
+
+        /// <summary>Deja la caza y vuelve a lo suyo: escoltar el huevo si lo llevan de vuelta, o vigilar el nido.</summary>
+        public void StopHunting() => machine.ChangeState(Flock.Carrier != null ? new EscortState(this) : new ReturnState(this));
+
+        /// <summary>¿Está el jugador donde lo persigue? Con un huevo robado, en cualquier parte; si no, cerca del huevo que escolta o del nido.</summary>
+        public bool IsPreyInTerritory => IsRobbed || (Flock.Carrier != null
+            ? Vector3.Distance(perception.PreyPosition, Flock.Carrier.Flight.Position) < convoyRadius
+            : Vector3.Distance(perception.PreyPosition, NestPosition) < territoryRadius);
 
         /// <summary>Punto al azar de los alrededores del nido, dentro del mapa, para una ronda.</summary>
         public Vector3 PickPatrolPoint()
@@ -177,7 +198,7 @@ namespace Wildwing.Falcon
             if (!IsStooping) desired = (desired + Flock.SeparationFor(this)).normalized;
             desired = AvoidTerrain(desired, ref tucked, out bool avoiding);
             IsTucked = tucked && desired.y < -0.05f;
-            flight.Step(desired, settings.chaseSpeed * speedFactor, tucked, avoiding ? PullUpSettings : settings, deltaTime);
+            flight.Step(desired, settings.chaseSpeed * speedFactor, tucked, avoiding || machine.Current is FetchEggState ? AcrobaticSettings : IsCommitted ? settings : chaseSettings, deltaTime);
 
             float floor = terrain.HeightAt(flight.Position) + 3f;
             if (flight.Position.y < floor) flight.Position.y = floor;
@@ -195,7 +216,7 @@ namespace Wildwing.Falcon
 
             RememberStep();
             float deltaTime = Time.fixedDeltaTime;
-            perception.Sense(flight.Position, flight.Direction, Prey.Body, Prey.HasEgg, stage.sightRange, deltaTime);
+            perception.Sense(flight.Position, flight.Direction, Prey, stage.sightRange, deltaTime);
             machine.Tick(deltaTime);
         }
 
@@ -205,14 +226,15 @@ namespace Wildwing.Falcon
             previousDirection = flight.Direction;
         }
 
-        /// <summary>Cerca del suelo abre las alas de golpe: gira más que nunca para salir del picado.</summary>
-        private FalconFlightSettings PullUpSettings
+        /// <summary>Para no estrellarse, o para atrapar un huevo que cae, abre las alas de golpe y gira más que nunca.</summary>
+        private FalconFlightSettings AcrobaticSettings
         {
             get
             {
-                FalconFlightSettings pullUp = settings;
-                pullUp.chaseTurnRate = pullUp.diveTurnRate = settings.chaseTurnRate * 2f;
-                return pullUp;
+                FalconFlightSettings acrobatic = settings;
+                acrobatic.chaseTurnRate = acrobatic.diveTurnRate = settings.chaseTurnRate * 2f;
+                acrobatic.acceleration *= 3f; // también frena de golpe
+                return acrobatic;
             }
         }
 

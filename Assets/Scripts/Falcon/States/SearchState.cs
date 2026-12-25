@@ -42,7 +42,7 @@ namespace Wildwing.Falcon
             }
             else if (TimeInState > GiveUpTime)
             {
-                Falcon.ChangeState(new ReturnState(Falcon));
+                Falcon.StopHunting();
                 return;
             }
 

@@ -14,7 +14,7 @@ namespace Wildwing.Falcon
     {
         [SerializeField] private FalconController falconPrefab;
         [Tooltip("Un halcón por elemento. El primero es el líder: la ruta de huida se calcula para poder dejarlo atrás.")]
-        [SerializeField] private HuntStyle[] styles = { HuntStyle.Pursuer, HuntStyle.Interceptor, HuntStyle.HighDiver, HuntStyle.Flanker };
+        [SerializeField] private HuntStyle[] styles = { HuntStyle.Pursuer, HuntStyle.Interceptor, HuntStyle.Charger, HuntStyle.Stalker };
         [Tooltip("Separación que intentan mantener entre ellos (m).")]
         [SerializeField] private float separation = 35f;
 
@@ -30,10 +30,16 @@ namespace Wildwing.Falcon
         public event Action<FalconController> StoopStarted;
         public event Action PreyHit;
         public event Action NearMiss;
+        /// <summary>Uno ha cogido el huevo caído y se lo lleva.</summary>
+        public event Action EggPickedUp;
+        /// <summary>El huevo ha llegado de vuelta al nido.</summary>
+        public event Action EggReturned;
 
         public IReadOnlyList<FalconController> Falcons => falcons;
         public FalconController Leader => falcons[0];
         public IPreyForecast Forecast { get; private set; }
+        /// <summary>El que va a por el huevo caído o lo lleva ya de vuelta. Nulo si no hay ninguno caído.</summary>
+        public FalconController Carrier { get; private set; }
 
         /// <summary>¿Hay alguno encima del nido? Si no, es el momento de robar.</summary>
         public bool IsGuardingNest => falcons.Exists(falcon => falcon.IsGuardingNest);
@@ -70,10 +76,24 @@ namespace Wildwing.Falcon
         public void OnEggStolen(Vector3 position, float extraDelay)
         {
             robbed = true;
+            Carrier = null;
             // El líder reacciona cuando dice la etapa (con eso se calcula la ruta); los demás, un poco después y nunca a la vez.
             foreach (FalconController falcon in falcons)
                 falcon.OnEggStolen(position, falcon == Leader ? extraDelay : extraDelay + UnityEngine.Random.Range(0f, 2f));
         }
+
+        /// <summary>Al jugador se le ha caído el huevo: el más cercano va a por él y los demás lo escoltan.</summary>
+        public void OnEggDropped(Transform egg)
+        {
+            robbed = false;
+            Carrier = falcons[0];
+            foreach (FalconController falcon in falcons)
+                if (Vector3.Distance(falcon.Flight.Position, egg.position) < Vector3.Distance(Carrier.Flight.Position, egg.position)) Carrier = falcon;
+            foreach (FalconController falcon in falcons) falcon.OnEggDropped(egg);
+        }
+
+        public void NotifyEggPickedUp() => EggPickedUp?.Invoke();
+        public void NotifyEggReturned() => EggReturned?.Invoke();
 
         /// <summary>El huevo ya no está en juego: vuelven a proteger los que quedan.</summary>
         public void StandDown(HeistStage newStage)
@@ -86,6 +106,7 @@ namespace Wildwing.Falcon
         {
             stage = newStage;
             robbed = false;
+            Carrier = null;
             shiftTime = 0f;
             watcher = UnityEngine.Random.Range(0, falcons.Count);
         }
@@ -95,24 +116,56 @@ namespace Wildwing.Falcon
         /// <summary>¿Le toca vigilar pegado al nido? Entre turno y turno hay unos segundos en los que no le toca a nadie.</summary>
         public bool IsOnWatch(FalconController falcon) => falcons[watcher] == falcon && shiftTime < stage.watchTime;
 
-        /// <summary>Si no falta ningún huevo, solo sale uno a echar al intruso; si falta, van todos.</summary>
-        public bool MayChase(FalconController falcon) =>
-            robbed || !falcons.Exists(other => other != falcon && other.IsHunting);
+        /// <summary>
+        /// Si le han robado un huevo, van todos. Escoltando uno, salen hasta dos y otro se queda con el que lo lleva.
+        /// Si no falta ninguno, solo sale uno a echar al intruso.
+        /// </summary>
+        public bool MayChase(FalconController falcon)
+        {
+            if (robbed) return true;
+            int hunting = 0;
+            foreach (FalconController other in falcons) if (other != falcon && other.IsHunting) hunting++;
+            return hunting < (Carrier != null ? 2 : 1);
+        }
+
+        /// <summary>Puesto en la formación, respecto al que lleva el huevo: uno a cada lado y otro por encima y detrás.</summary>
+        public Vector3 EscortSlot(FalconController falcon)
+        {
+            int place = 0;
+            foreach (FalconController other in falcons)
+            {
+                if (other == falcon) break;
+                if (other != Carrier) place++;
+            }
+            return place switch
+            {
+                0 => new Vector3(-38f, 4f, -14f),
+                1 => new Vector3(38f, 4f, -14f),
+                _ => new Vector3(0f, 18f, -40f),
+            };
+        }
 
         /// <summary>
         /// Pide turno para atacar. Limita cuántos se lanzan a la vez para que siempre se pueda esquivar, y al último
-        /// que atacó le toca esperar el doble: así se alternan. Mientras no falten huevos, tienen más paciencia.
+        /// que atacó le toca esperar el doble: así se alternan. Mientras no falten huevos tienen más paciencia, y escoltando uno, mucha menos.
         /// </summary>
         public bool RequestAttack(FalconController falcon)
         {
+            if (robbed && !falcon.Tactic.WaitsForTurn)
+            {
+                lastAttack = Time.time;
+                return true;
+            }
+
             const float patience = 1.8f;
-            float wait = robbed ? stage.attackGap : stage.attackGap * patience;
+            const float urgency = 0.35f; // el ladrón ha venido a por el huevo: no hay tiempo que perder
+            float wait = stage.attackGap * (robbed ? 1f : Carrier != null ? urgency : patience);
             if (falcon == lastAttacker) wait *= 2f;
             if (Time.time < lastAttack + wait) return false;
 
             int attacking = 0;
             foreach (FalconController other in falcons) if (other.IsStooping) attacking++;
-            if (attacking >= stage.maxAttackers) return false;
+            if (attacking >= (Carrier != null ? 2 : stage.maxAttackers)) return false;
 
             lastAttack = Time.time;
             lastAttacker = falcon;
@@ -122,7 +175,7 @@ namespace Wildwing.Falcon
         /// <summary>Uno ha visto a un intruso y sale a echarlo. Antes de atacar le deja unos segundos: los justos para entrar deprisa.</summary>
         public void NoticeIntruder()
         {
-            if (!robbed) lastAttack = Time.time;
+            if (!robbed && Carrier == null) lastAttack = Time.time;
         }
 
         /// <summary>Hacia dónde apartarse para no volar pegado a otro halcón (0 = no hay nadie cerca).</summary>

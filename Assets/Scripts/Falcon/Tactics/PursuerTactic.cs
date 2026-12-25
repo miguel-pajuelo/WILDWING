@@ -13,6 +13,8 @@ namespace Wildwing.Falcon
         public override string Name => "Perseguidor";
         public override Color Color => new Color(1f, 0.3f, 0.25f);
 
+        public override float RecoverFactor => 1.4f; // siempre está cerca: descansa más para dejar sitio a los otros
+
         public override Vector3 ChooseTarget()
         {
             // Sube sobre la presa mientras está cerca; si está lejos o muy por debajo, aprovecha la caída.

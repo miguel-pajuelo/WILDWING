@@ -20,6 +20,14 @@ namespace Wildwing.Core
 
         public float Clearance(Vector3 position) => position.y - HeightAt(position);
 
+        /// <summary>Punto al azar del mapa, a más de <paramref name="margin"/> metros del borde y a esa altura del suelo.</summary>
+        public Vector3 RandomPoint(float margin, float clearance)
+        {
+            var point = new Vector3(origin.x + Random.Range(margin, size.x - margin), 0f, origin.z + Random.Range(margin, size.z - margin));
+            point.y = HeightAt(point) + clearance;
+            return point;
+        }
+
         /// <summary>¿Está dentro del mapa, a más de <paramref name="margin"/> metros del borde?</summary>
         public bool IsInside(Vector3 position, float margin)
         {
