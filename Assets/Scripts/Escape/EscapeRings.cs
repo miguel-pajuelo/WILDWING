@@ -8,6 +8,7 @@ namespace Wildwing.Escape
 {
     /// <summary>
     /// Coloca en el mundo los aros de una EscapeRoute, impulsa al pájaro al cruzarlos y sigue su progreso.
+    /// Vale cualquier aro encendido (naranja, verde o dorado), en el orden que sea: cruzarlo enciende los siguientes.
     /// Los aros se reutilizan de una ruta a otra (object pool).
     /// </summary>
     public class EscapeRings : MonoBehaviour, IPreyForecast
@@ -16,10 +17,14 @@ namespace Wildwing.Escape
         [SerializeField] private EscapeRouteSettings settings = new EscapeRouteSettings();
 
         [Header("Recorrido")]
-        [Tooltip("Aros por delante del siguiente que ya se pueden cruzar, por si el jugador se salta uno.")]
+        [Tooltip("Aros encendidos por delante del siguiente: también se pueden cruzar.")]
         [SerializeField, Range(0, 3)] private int reachableAhead = 2;
         [Tooltip("Aros visibles por delante del siguiente.")]
         [SerializeField, Range(1, 12)] private int visibleAhead = 6;
+        [Tooltip("Un aro que se ha saltado sigue encendido hasta que lo deja esta distancia atrás (m).")]
+        [SerializeField] private float keepLitBehind = 130f;
+        [Tooltip("Segundos sin cruzar ninguno hasta que se rompe la cadena.")]
+        [SerializeField] private float chainTime = 5f;
         [Tooltip("Si se aleja más que esto de la ruta, se da por perdida (m).")]
         [SerializeField] private float lostDistance = 260f;
 
@@ -28,13 +33,16 @@ namespace Wildwing.Escape
         [SerializeField] private float maxUpdraft = 18f;
         [Tooltip("Distancia horizontal a la ruta hasta la que ayuda la corriente (m).")]
         [SerializeField] private float updraftWidth = 60f;
-        [Tooltip("Velocidad extra por cada aro seguido sin fallar (m/s).")]
+        [Tooltip("Velocidad extra por cada aro de la cadena (m/s).")]
         [SerializeField] private float chainBonus = 0.3f;
 
         private readonly List<FlightRing> pool = new List<FlightRing>();
+        private readonly HashSet<int> crossed = new HashSet<int>();
         private EscapeRoute route;
         private BirdController bird;
-        private int nextRing;
+        private int nextRing;     // el primero que tiene por delante
+        private int firstLit;     // los anteriores ya han quedado muy atrás
+        private float lastCrossing;
         private float progress;
         private float offRoute;
 
@@ -63,7 +71,8 @@ namespace Wildwing.Escape
             End();
             route = newRoute;
             bird = target;
-            nextRing = 0;
+            nextRing = firstLit = 0;
+            crossed.Clear();
             progress = 0f;
             offRoute = 0f;
             Chain = 0;
@@ -98,10 +107,11 @@ namespace Wildwing.Escape
         private void OnRingCrossed(FlightRing ring)
         {
             int index = pool.IndexOf(ring);
-            if (!IsActive || index < nextRing || index >= route.RingDistances.Count) return;
+            if (!IsActive || index >= route.RingDistances.Count || !crossed.Add(index)) return;
 
-            Chain = index == nextRing ? Chain + 1 : 1;
-            nextRing = index + 1;
+            Chain++;
+            lastCrossing = Time.time;
+            nextRing = Mathf.Max(nextRing, index + 1); // si vuelve a por uno que se saltó, no pierde los de delante
             bird.ApplyBoost(route.BoostSpeed + chainBonus * (Chain - 1), settings.boostDuration);
             FlightRingAudio.PlayRingPass(1f + 0.06f * Mathf.Min(Chain, 10));
             RefreshRings();
@@ -113,7 +123,7 @@ namespace Wildwing.Escape
             int count = route.RingDistances.Count;
             for (int i = 0; i < pool.Count; i++)
             {
-                bool visible = i >= nextRing && i < count && i <= nextRing + visibleAhead;
+                bool visible = i < count && i >= firstLit && i <= nextRing + visibleAhead && !crossed.Contains(i);
                 pool[i].SetVisible(visible);
                 if (!visible) continue;
 
@@ -130,7 +140,8 @@ namespace Wildwing.Escape
             if (!IsActive) return;
 
             TrackProgress();
-            SkipMissedRings();
+            PassRings();
+            if (Time.time > lastCrossing + chainTime) Chain = 0;
 
             float error = route.PositionAt(progress).y - bird.transform.position.y;
             bool helps = bird.IsBoosted && offRoute < updraftWidth;
@@ -155,15 +166,25 @@ namespace Wildwing.Escape
             offRoute = Mathf.Sqrt(bestDistance);
         }
 
-        private void SkipMissedRings()
+        /// <summary>Avanza con el jugador aunque no cruce los aros.</summary>
+        private void PassRings()
         {
             const float passed = 25f;
-            int before = nextRing;
-            while (nextRing < route.RingDistances.Count && progress > route.RingDistances[nextRing] + passed) nextRing++;
-            if (nextRing == before) return;
+            int next = Mathf.Max(nextRing, CountPassed(passed));
+            int lit = CountPassed(keepLitBehind);
+            if (next == nextRing && lit == firstLit) return;
 
-            Chain = 0;
+            nextRing = next;
+            firstLit = lit;
             RefreshRings();
+        }
+
+        /// <summary>Cuántos aros ha dejado ya a más de esa distancia por detrás.</summary>
+        private int CountPassed(float metresBehind)
+        {
+            int count = 0;
+            while (count < route.RingDistances.Count && progress > route.RingDistances[count] + metresBehind) count++;
+            return count;
         }
     }
 }

@@ -18,8 +18,8 @@ namespace Wildwing.Escape
 
             // Los aros se reparten para que el primero y el último queden siempre a la misma distancia de los extremos.
             float usable = Mathf.Max(0f, Length - firstRing - lastGap);
-            int gaps = Mathf.Max(1, Mathf.RoundToInt(usable / ringSpacing));
-            for (int i = 0; i <= gaps; i++) RingDistances.Add(firstRing + usable * i / gaps);
+            int gaps = Mathf.RoundToInt(usable / ringSpacing);
+            for (int i = 0; i <= gaps; i++) RingDistances.Add(firstRing + usable * i / Mathf.Max(1, gaps));
         }
 
         private readonly float[] distances;
