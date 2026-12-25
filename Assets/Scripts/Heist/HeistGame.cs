@@ -36,6 +36,10 @@ namespace Wildwing.Heist
         [SerializeField] private DroppedEgg droppedEgg;
         [SerializeField] private ObjectiveBeacon beacon;
 
+        [Header("Presentación")]
+        [SerializeField] private CinematicCamera cinematic;
+        [SerializeField] private AutoPilot pilot;
+
         private readonly StateMachine machine = new StateMachine();
         private readonly Random random = new Random();
         private EscapeRouteGenerator routes;
@@ -52,6 +56,8 @@ namespace Wildwing.Heist
         public EscapeRings Rings => rings;
         public DroppedEgg DroppedEgg => droppedEgg;
         public ObjectiveBeacon Beacon => beacon;
+        public CinematicCamera Cinematic => cinematic;
+        public AutoPilot Pilot => pilot;
         public TerrainProbe Terrain { get; private set; }
         public Vector3 FalconNestPosition => falconNest.transform.position;
         public Vector3 HomePosition => homeNest.transform.position;
@@ -98,7 +104,7 @@ namespace Wildwing.Heist
         private void Start()
         {
             ResetMatch();
-            machine.ChangeState(new ReadyState(this));
+            machine.ChangeState(new IntroState(this));
         }
 
         private void Update()
@@ -115,11 +121,17 @@ namespace Wildwing.Heist
         /// <summary>Partida nueva, en otra zona del mapa. No queda nada de la anterior.</summary>
         public void ResetMatch()
         {
+            (falconNest.transform.position, homeNest.transform.position) = sites.Pick(random);
+            PrepareMatch();
+        }
+
+        /// <summary>Deja todo listo para empezar, sin cambiar los nidos de sitio.</summary>
+        public void PrepareMatch()
+        {
             DeliveredEggs = 0;
             Lives = config.lives;
             TimeLeft = config.timeLimit;
 
-            (falconNest.transform.position, homeNest.transform.position) = sites.Pick(random);
             falcons.Initialize(thief, rings, FalconNestPosition, HomePosition);
             falconNest.SetEggs(config.EggCount);
             homeNest.SetEggs(0);
@@ -135,7 +147,7 @@ namespace Wildwing.Heist
 
         public void StartMatch()
         {
-            if (Phase is GameOverState) ResetMatch(); // la primera partida ya está preparada desde la pantalla inicial
+            if (Phase is GameOverState) ResetMatch(); // la primera partida la deja preparada la presentación
             machine.ChangeState(new StealState(this));
         }
 
@@ -191,12 +203,28 @@ namespace Wildwing.Heist
 
         private void BeginEscape(float length, Vector3 alarmPosition)
         {
+            Flee(length, alarmPosition, 0f);
+            machine.ChangeState(new EscapeState(this));
+        }
+
+        /// <summary>Un robo para la presentación: es como los de verdad, pero no cuenta y los halcones ya vienen detrás.</summary>
+        public void RehearseRobbery()
+        {
+            Vector3 toHome = HomePosition - FalconNestPosition;
+            thief.Respawn(FalconNestPosition + Vector3.up * 18f, Mathf.Atan2(toHome.x, toHome.z) * Mathf.Rad2Deg);
+            thief.Bird.ApplyBoost(65f, 1.5f);
+            falconNest.SetEggs(config.EggCount - 1);
+            Flee(toHome.magnitude * Stage.routeDetour, FalconNestPosition, -Stage.reactionDelay);
+        }
+
+        /// <summary>El jugador se lleva un huevo: se encienden los aros y salen los halcones.</summary>
+        private void Flee(float length, Vector3 alarmPosition, float extraDelay)
+        {
             EscapeRoute route = PlanRoute(length);
             thief.TakeEgg(Stage.eggDrag);
-            falcons.OnEggStolen(alarmPosition, route.ExtraHeadStart);
+            falcons.OnEggStolen(alarmPosition, route.ExtraHeadStart + extraDelay);
             rings.Begin(route, thief.Bird);
             FlightRingAudio.PlayStartChime();
-            machine.ChangeState(new EscapeState(this));
         }
 
         private void EndMatch(bool won, string reason)

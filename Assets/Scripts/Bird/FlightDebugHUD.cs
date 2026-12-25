@@ -132,6 +132,7 @@ public class FlightDebugHUD : MonoBehaviour
     {
         if (Event.current.type != EventType.Repaint) return; // solo dibujar, sin pasadas de layout
         if (!showHUD && !alwaysShowFps) return;
+        if (bird != null && bird.Pilot != null) return; // en la presentación no se ve
 
         InitStyles();
 

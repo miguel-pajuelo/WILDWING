@@ -206,6 +206,8 @@ public class BirdController : MonoBehaviour
     /// <summary>Velocidad vertical extra por los aletazos (m/s, positiva = subiendo).</summary>
     public float ClimbVelocity { get; private set; }
     public BirdInput CurrentInput { get; private set; }
+    /// <summary>Si no es nulo, vuela el pájaro en lugar del jugador.</summary>
+    public BirdInputSource Pilot { get; set; }
     public float NormalizedSpeed => Mathf.InverseLerp(minFlightSpeed, maxFlightSpeed, Speed);
     /// <summary>Duración de un aletazo (s). BirdVisuals la usa para ajustar la animación.</summary>
     public float FlapDuration => flapDuration;
@@ -280,7 +282,8 @@ public class BirdController : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
         float g = Physics.gravity.magnitude;
-        BirdInput input = inputSource != null ? inputSource.ReadInput() : BirdInput.None;
+        BirdInputSource source = Pilot != null ? Pilot : inputSource;
+        BirdInput input = source != null ? source.ReadInput() : BirdInput.None;
         input.Forward = Mathf.Clamp01(input.Forward);
         input.Brake = Mathf.Clamp01(input.Brake);
         input.Dive = Mathf.Clamp01(input.Dive);

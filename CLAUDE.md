@@ -10,7 +10,7 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - Desde diciembre de 2026 **solo se trabaja en el juego de Unity**. No propongas ni hagas cambios en `vision/`, y no la
   tengas en cuenta al planificar, salvo que el usuario lo pida expresamente.
 - **Unity está desacoplado de la visión**: no lanza Python, no recibe UDP de gestos, no hay clave visual, ni ventana de
-  cámara. La partida empieza con Enter. No vuelvas a introducir esa dependencia.
+  cámara. La partida empieza sola tras la presentación (Enter la salta). No vuelvas a introducir esa dependencia.
 - Prioridades: rendimiento (FPS), código limpio y jugabilidad.
 
 ## Carpeta de trabajo
@@ -55,6 +55,10 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 
 - `HeistGame` guarda el marcador y conecta las piezas; cada fase es un estado (`Heist/States`). La IA (`FalconController`) usa
   la misma `StateMachine` (`Falcon/States`).
+- Presentación (`IntroState` + `Heist/Intro`): se rueda en vivo con la propia partida, no es un vídeo. Cada plano es un `IntroShot`;
+  `CinematicCamera` mueve la cámara después de `BirdCameraFollow` y la devuelve sin cortes, y `AutoPilot` maneja el pájaro con los mandos
+  normales (`BirdController.Pilot`). Los nidos cambian de sitio: comprueba cualquier plano nuevo en varias montañas. El usuario no quiere
+  pantallas de instrucciones: los controles se enseñan volando (`ControlHints`), y las frases han de sonar naturales.
 - `FalconFlock` crea los halcones y los coordina (turnos de vigilancia, turnos de ataque, avisos entre ellos). `HeistGame` habla
   con la bandada, nunca con un halcón suelto. Para probar con menos halcones basta con quitar elementos de su lista `styles`.
 - Todos los halcones comparten estados, visión y vuelo; solo cambia su `HuntTactic` (`Falcon/Tactics`, patrón Strategy). Un

@@ -248,6 +248,7 @@ namespace Wildwing.Environment
         private void OnGUI()
         {
             if (!Application.isPlaying || currentHeadwindFactor <= 0.15f) return;
+            if (playerBird != null && playerBird.Pilot != null) return; // en la presentación no lo maneja nadie
 
             // Aviso elegante tipo badge en la parte inferior SIN cegar la pantalla con blancos
             float width = 360f;

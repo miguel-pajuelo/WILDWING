@@ -297,6 +297,7 @@ public class FlightPathMarker : MonoBehaviour
 
         // 3) Escala: longitud en metros o tamaño constante en pantalla, con pulso suave opcional.
         if (visualContainer == null) return;
+        visualContainer.gameObject.SetActive(bird.Pilot == null); // solo le sirve al jugador
 
         float length = arrowLength;
         if (constantScreenSize)
