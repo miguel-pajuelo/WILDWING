@@ -1,6 +1,6 @@
 # WILDWING: guía para Claude
 
-Simulador de vuelo de un pájaro en Unity 6 (URP, C#), controlado con teclado y ratón.
+Juego de vuelo y persecución en Unity 6 (URP, C#), con teclado y ratón: el jugador roba los huevos del nido de un halcón.
 Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a `main`.
 
 ## Alcance actual: solo el juego
@@ -10,7 +10,7 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - Desde diciembre de 2026 **solo se trabaja en el juego de Unity**. No propongas ni hagas cambios en `vision/`, y no la
   tengas en cuenta al planificar, salvo que el usuario lo pida expresamente.
 - **Unity está desacoplado de la visión**: no lanza Python, no recibe UDP de gestos, no hay clave visual, ni ventana de
-  cámara, ni espera al jugador. La partida empieza al dar a Play. No vuelvas a introducir esa dependencia.
+  cámara. La partida empieza con Enter. No vuelvas a introducir esa dependencia.
 - Prioridades: rendimiento (FPS), código limpio y jugabilidad.
 
 ## Carpeta de trabajo
@@ -25,7 +25,9 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - `README.md`: visión general, flujo del juego y controles. Léelo primero.
 - `Assets/Scenes/Wildwing.unity`: escena principal.
 - `Assets/Resources/WildwingFX/`: configuración de vegetación (`VegetationConfig`) y ríos (`RiverConfig`).
-- `Assets/Scripts/`: código propio (`Bird`, `Bird/Input`, `Camera`, `Environment`, `Rings`, `Rendering`, `Editor`).
+- `Assets/Scripts/`: código propio (`Bird`, `Bird/Input`, `Camera`, `Core`, `Environment`, `Escape`, `Falcon`, `Heist`, `Rings`,
+  `Rendering`, `Editor`).
+- `Assets/Settings/HeistConfig.asset`: reglas de la partida y dificultad por huevo.
 - `Assets/ZNS3D` y `Assets/Zacxophone`: paquetes de terceros.
 - `Docs/`: diagramas UML. `WildwingUML` está desfasado: incluye la parte de visión, `WaterBody` y `RingTargetArrow`, que ya
   no existen en el código. `WildwingUML_simplificado` es una versión más limpia, sin la parte de visión.
@@ -41,13 +43,29 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - **Assets "sin uso":** `Assets/New Terrain.asset` es binario y guarda los GUID en binario, así que una búsqueda de texto
   no encuentra sus referencias. Así se borró por error `Assets/Terrenos/NewLayer 1.terrainlayer`, que el terreno necesita.
 - **El nido no se borra:** `BirdNest`, `BirdNestEditor`, `WildwingNestSetup`, `Assets/Prefabs/RobinsNest.prefab` y
-  `Assets/robin-nest-free-download` no están en la escena, pero el usuario ha decidido conservarlos.
+  `Assets/robin-nest-free-download`. La escena usa dos: el del halcón y el del jugador.
 - **Archivos `.meta`:** mueve, copia o borra cada asset junto con su `.meta`; si cambia el GUID, se rompen las referencias.
 - **Materiales de los aros** (`Assets/Art/Rings/Materials`): deben conservar la palabra clave `_EMISSION`.
 - **Vegetación:** los árboles no son GameObjects; los genera y dibuja `VegetationSystem` con GPU instancing. Los materiales
   de árboles, arbustos y hierba deben conservar "Enable GPU Instancing" (sin él, la build puede descartar esas variantes de shader) y los FBX de
   `Oak_Tree`, `Pine_Tree`, `Plane_Tree` y `Shrub`, "Generate Mesh LODs" (de ahí salen sus niveles de detalle).
 - **Git LFS:** el repositorio lo usa para archivos binarios.
+
+## Partida, halcón y rutas
+
+- `HeistGame` guarda el marcador y conecta las piezas; cada fase es un estado (`Heist/States`). La IA (`FalconController`) usa
+  la misma `StateMachine` (`Falcon/States`).
+- `FalconFlightModel` lo usan el halcón de la escena **y** `EscapeRouteValidator`, que simula la persecución antes de dar por
+  buena una ruta. Si cambias cómo vuela el halcón o el impulso de los aros, cambia en los dos: no lo dupliques.
+- El halcón no hace trampas: los estados solo usan lo que sabe `FalconPerception`, no la posición real del jugador
+  (salvo para detectar el golpe).
+- `NestSites` elige al azar, en cada partida, una de 7 montañas para el halcón y uno de 9 cerros más bajos para el jugador
+  (a 900-1450 m y con 140 m de desnivel como mínimo). Los sitios son objetos vacíos de la escena, en `[HEIST]/Sitios de nidos`.
+  Dentro de una partida no cambian. El terreno no se ha modificado: avisa al usuario antes de tocarlo.
+- `ReturnState`: al acabar una huida, el halcón vuelve al nido más rápido que el jugador a propósito, para que siempre lo
+  encuentre vigilado.
+- `Editor/FalconUnderwing.cs` prepara `Falcon.fbx` al importarlo (cara inferior de las alas, silueta). El modelo necesita dos
+  materiales, en este orden: `Falcon` y `Falcon_Under`.
 
 ## Git
 

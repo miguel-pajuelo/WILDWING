@@ -956,6 +956,9 @@ namespace Wildwing.Environment.Vegetation
             Vector3 pos = new Vector3(wx, groundY - sink, wz);
             Matrix4x4 m = Matrix4x4.TRS(pos, Quaternion.Euler(0f, R() * 360f, 0f), Vector3.one * scale);
 
+            // Después de los números aleatorios: así un claro no cambia el resto del bosque.
+            if (VegetationClearing.Contains(wx, wz)) return;
+
             int cx = Mathf.Clamp(Mathf.FloorToInt((wx - terrainOrigin.x) / Mathf.Max(20f, config.cellSize)), 0, cellsX - 1);
             int cz = Mathf.Clamp(Mathf.FloorToInt((wz - terrainOrigin.z) / Mathf.Max(20f, config.cellSize)), 0, cellsZ - 1);
             Cell cell = cells[cx, cz];

@@ -145,6 +145,13 @@ public class BirdController : MonoBehaviour
     [Tooltip("Lo rápido que deja de subir cuando termina el empuje del aletazo. Más bajo = subida más suave y prolongada.")]
     [SerializeField] private float climbBrake = 3f;
 
+    [Header("Impulso de los aros")]
+    [Tooltip("Segundos en los que el impulso se apaga al terminar, en vez de cortarse de golpe.")]
+    [SerializeField] private float boostFadeTime = 0.6f;
+
+    /// <summary>Aceleración (m/s²) con la que un impulso lleva al pájaro a su velocidad.</summary>
+    public const float BoostAcceleration = 60f;
+
     [Header("Depuración (solo lectura)")]
     [SerializeField] private float debugSpeed;
     [SerializeField] private float debugAcceleration;
@@ -162,6 +169,23 @@ public class BirdController : MonoBehaviour
     private float climbSteepness; // 0..1, crece con cada aletazo seguido
     private float timeSinceFlapInput = float.MaxValue; // segundos desde la última pulsación de aletazo
     private float brakePitch; // grados de morro hacia arriba por frenado aerodinámico (>= 0)
+
+    private float boostSpeed;
+    private float boostTimer;
+
+    /// <summary>¿Está bajo el impulso de un aro?</summary>
+    public bool IsBoosted => boostTimer > 0f;
+    /// <summary>Rozamiento extra por llevar carga (0 = nada, 0.2 = +20 %). También resta fuerza a los aletazos.</summary>
+    public float CargoDrag { get; set; }
+    /// <summary>Corriente de aire vertical (m/s) que empuja al pájaro. Positiva = hacia arriba.</summary>
+    public float Updraft { get; set; }
+
+    /// <summary>Acelera al pájaro hasta <paramref name="speed"/> y la mantiene durante unos segundos.</summary>
+    public void ApplyBoost(float speed, float duration)
+    {
+        boostSpeed = Mathf.Min(speed, maxFlightSpeed);
+        boostTimer = duration;
+    }
 
     // --- Estado público (lo usan BirdVisuals, la cámara, la UI...) ---
     public float Speed { get; private set; }
@@ -217,6 +241,8 @@ public class BirdController : MonoBehaviour
         timeSinceFlapInput = float.MaxValue;
         groundAssistTimer = 0f;
         isTouchingSomething = false;
+        boostTimer = 0f;
+        Updraft = 0f;
         Speed = startFlightSpeed;
 
         Quaternion rotation = Quaternion.Euler(0f, yawDegrees, 0f);
@@ -323,7 +349,7 @@ public class BirdController : MonoBehaviour
         float flappingPosture = (1f - input.Forward) * (1f - input.Dive) * (1f - input.Brake);
         // Límite de velocidad aleteando: cerca de maxFlapSpeed el empuje de los aletazos se apaga suavemente.
         float flapSpeedFade = 1f - Mathf.InverseLerp(maxFlapSpeed * 0.8f, maxFlapSpeed, Speed);
-        flapForwardThrust *= flapSpeedFade;
+        flapForwardThrust *= flapSpeedFade * (1f - 0.5f * Mathf.Clamp01(CargoDrag));
         float thrust = idleFlapThrust * flappingPosture + flapForwardThrust;
 
         // Gravedad según hacia dónde apunta el cuerpo: abajo acelera, arriba frena (con gravedad asistida tras suelo).
@@ -337,10 +363,18 @@ public class BirdController : MonoBehaviour
         float dragCoefficient = Mathf.Lerp(dragFlapping, dragGliding, input.Forward);
         dragCoefficient = Mathf.Lerp(dragCoefficient, dragDiving, input.Dive);
         dragCoefficient += dragBraking * input.Brake;
-        float drag = dragCoefficient * Speed * Speed;
+        float drag = dragCoefficient * (1f + CargoDrag) * Speed * Speed;
 
         float brakeDecel = brakeDeceleration * input.Brake;
         Acceleration = thrust + gravity - drag - brakeDecel;
+        if (boostTimer > 0f)
+        {
+            // Impulso de un aro: sustituye al rozamiento. Frenar lo anula.
+            boostTimer = input.Brake > 0.3f ? 0f : boostTimer - dt;
+            float fade = Mathf.Clamp01(boostTimer / Mathf.Max(0.01f, boostFadeTime));
+            float boosted = Mathf.MoveTowards(Speed, boostSpeed, BoostAcceleration * dt) - Speed;
+            Acceleration = Mathf.Max(Acceleration, Mathf.Lerp(Acceleration, boosted / dt, fade));
+        }
         Speed = Mathf.Clamp(Speed + Acceleration * dt, minFlightSpeed, maxFlightSpeed);
 
         // 5) Subida: el empuje vertical del aletazo lucha contra la gravedad efectiva. Sin empuje, deja de subir enseguida.
@@ -420,7 +454,7 @@ public class BirdController : MonoBehaviour
             effectiveForwardSpeed = stallMinHorizontalSpeed / horizMag;
         }
 
-        rb.linearVelocity = forwardDir * effectiveForwardSpeed + Vector3.up * (ClimbVelocity - sink);
+        rb.linearVelocity = forwardDir * effectiveForwardSpeed + Vector3.up * (ClimbVelocity - sink + Updraft);
 
         debugSpeed = Speed;
         debugAcceleration = Acceleration;

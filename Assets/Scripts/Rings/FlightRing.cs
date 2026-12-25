@@ -1,13 +1,14 @@
+using System;
 using UnityEngine;
 
 namespace Wildwing.Rings
 {
     public enum RingRole
     {
-        Start,     // Verde: empieza la ruta
+        Start,     // Verde: se puede cruzar ya, aunque no sea el siguiente
         Next,      // Naranja: el siguiente aro a cruzar
-        Future,    // Gris: aros futuros en la ruta
-        Finish,    // Dorado: aro meta que termina la ruta
+        Future,    // Gris: aros futuros en la ruta (no detectan el cruce)
+        Finish,    // Dorado: último aro
         Completed  // Ya cruzado
     }
 
@@ -38,11 +39,6 @@ namespace Wildwing.Rings
         [Range(2f, 30f)]
         public float detectionRadius = 12.0f;
 
-        [Header("Tutorial")]
-        [Tooltip("Consejo que se muestra en pantalla cuando este aro pasa a ser el objetivo (qué maniobra usar para llegar a él).")]
-        [TextArea(1, 3)]
-        public string hint = "";
-
         [Header("Efectos Visuales")]
         [Tooltip("Efecto de pulso suave cuando el aro es el objetivo activo.")]
         [SerializeField] private bool enablePulse = true;
@@ -58,7 +54,6 @@ namespace Wildwing.Rings
         public Material materialFinishGold;
         public Material materialInnerField;
 
-        private FlightRingCourse parentCourse;
         private MeshRenderer torusRenderer;
         private MeshFilter torusFilter;
         private Transform innerFieldTransform;
@@ -90,7 +85,8 @@ namespace Wildwing.Rings
 
         private static readonly Color ColorCompleted = new Color(0.20f, 0.35f, 0.25f, 0.3f);
 
-        public FlightRingCourse Course => parentCourse;
+        /// <summary>El pájaro del jugador acaba de cruzar este aro.</summary>
+        public event Action<FlightRing> Crossed;
 
         private void OnValidate()
         {
@@ -112,19 +108,9 @@ namespace Wildwing.Rings
 
         private void Start()
         {
-            if (parentCourse == null)
-            {
-                parentCourse = GetComponentInParent<FlightRingCourse>();
-            }
-
             cachedBird = FindAnyObjectByType<BirdController>();
             SetupComponents();
             UpdateVisuals();
-        }
-
-        public void SetCourse(FlightRingCourse course)
-        {
-            parentCourse = course;
         }
 
         public void SetRole(RingRole newRole)
@@ -488,14 +474,7 @@ namespace Wildwing.Rings
             }
         }
 
-        public void TriggerCross()
-        {
-            if (parentCourse == null) parentCourse = GetComponentInParent<FlightRingCourse>();
-            if (parentCourse != null)
-            {
-                parentCourse.OnRingCrossed(this);
-            }
-        }
+        private void TriggerCross() => Crossed?.Invoke(this);
 
         private void OnDrawGizmos()
         {

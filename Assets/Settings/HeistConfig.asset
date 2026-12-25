@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b6f601b39ed0994db6d40b2efed80c9, type: 3}
+  m_Name: HeistConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Heist.HeistConfig
+  lives: 3
+  timeLimit: 600
+  stealRadius: 18
+  deliverRadius: 24
+  recoverRadius: 14
+  invulnerableTime: 4
+  droppedEggLifetime: 25
+  stages:
+  - flight:
+      chaseSpeed: 70
+      diveSpeed: 112
+      chaseTurnRate: 50
+      diveTurnRate: 22
+      acceleration: 14
+      diveGravity: 2.6
+    sightRange: 190
+    reactionDelay: 2.2
+    watchTime: 8
+    recoverTime: 3.8
+    ambushes: 0
+    routeDetour: 1.35
+    ringSpacing: 140
+    eggDrag: 0.15
+  - flight:
+      chaseSpeed: 74
+      diveSpeed: 118
+      chaseTurnRate: 51
+      diveTurnRate: 22
+      acceleration: 14
+      diveGravity: 2.6
+    sightRange: 210
+    reactionDelay: 1.8
+    watchTime: 9
+    recoverTime: 3.2
+    ambushes: 0
+    routeDetour: 1.5
+    ringSpacing: 145
+    eggDrag: 0.25
+  - flight:
+      chaseSpeed: 78
+      diveSpeed: 124
+      chaseTurnRate: 52
+      diveTurnRate: 21
+      acceleration: 14
+      diveGravity: 2.6
+    sightRange: 230
+    reactionDelay: 1.5
+    watchTime: 10
+    recoverTime: 2.7
+    ambushes: 1
+    routeDetour: 1.7
+    ringSpacing: 150
+    eggDrag: 0.35
+  - flight:
+      chaseSpeed: 82
+      diveSpeed: 130
+      chaseTurnRate: 53
+      diveTurnRate: 21
+      acceleration: 14
+      diveGravity: 2.6
+    sightRange: 250
+    reactionDelay: 1.2
+    watchTime: 11
+    recoverTime: 2.2
+    ambushes: 1
+    routeDetour: 1.95
+    ringSpacing: 155
+    eggDrag: 0.45

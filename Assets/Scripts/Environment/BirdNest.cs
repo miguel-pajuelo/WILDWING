@@ -5,33 +5,21 @@ using UnityEngine;
 namespace Wildwing.Environment
 {
     /// <summary>
-    /// Gestiona la aparición progresiva de los 4 huevos en el nido al completar rutas de vuelo:
-    /// - Inicialmente el nido está vacío (0 huevos).
-    /// - Cada ruta completada desbloquea el siguiente huevo (1/4, 2/4, 3/4, 4/4).
-    /// - Persistencia automática con PlayerPrefs.
-    /// - Animación de pop-in con rebote suave, destellos y mensajes de celebración.
+    /// Nido con hasta 4 huevos visibles. Solo muestra los que hay: quién los pone o los quita lo decide la partida
+    /// (HeistGame), que usa un nido para el halcón y otro para el jugador.
     /// </summary>
     [ExecuteInEditMode]
     [SelectionBase]
     [AddComponentMenu("Wildwing/Environment/Bird Nest")]
     public class BirdNest : MonoBehaviour
     {
-        public static BirdNest Instance { get; private set; }
-
-        public const string PrefsKeyEggs = "Wildwing_UnlockedEggsCount";
-        public const string PrefsKeyRoutePrefix = "Wildwing_CompletedRoute_";
-
         [Header("Huevos del Nido")]
         [Tooltip("Lista de los 4 objetos de huevo dentro del nido (Egg, Egg.001, Egg.002, Egg.003).")]
         public List<GameObject> eggObjects = new List<GameObject>();
 
-        [Header("Progreso")]
-        [Tooltip("Número de huevos desbloqueados actualmente (0 a 4). Modificable en el Inspector para previsualizar.")]
+        [Tooltip("Huevos que hay ahora en el nido (0 a 4). Modificable en el Inspector para previsualizar.")]
         [Range(0, 4)]
         [SerializeField] private int unlockedEggs = 0;
-
-        [Tooltip("Si es true, cada ruta debe tener un nombre único para otorgar un huevo. Si es false, cualquier carrera completada cuenta.")]
-        public bool requireUniqueRoutes = false;
 
         [Header("Efectos Visuales")]
         [Tooltip("Efecto de partículas o destellos al aparecer un nuevo huevo.")]
@@ -39,23 +27,17 @@ namespace Wildwing.Environment
 
         private Vector3[] baseScales;
 
-        public int UnlockedEggsCount => unlockedEggs;
+        public int EggCount => unlockedEggs;
         public int MaxEggs => (eggObjects != null && eggObjects.Count > 0) ? eggObjects.Count : 4;
 
         private void Awake()
         {
-            Instance = this;
             InitializeNest();
-            if (Application.isPlaying)
-            {
-                LoadProgress();
-            }
             UpdateEggVisuals(false);
         }
 
         private void OnEnable()
         {
-            Instance = this;
             InitializeNest();
             UpdateEggVisuals(false);
         }
@@ -175,22 +157,25 @@ namespace Wildwing.Environment
             }
         }
 
-        public void LoadProgress()
+        /// <summary>Cambia cuántos huevos hay. Si se añade uno con <paramref name="animate"/>, aparece con rebote y destellos.</summary>
+        public void SetEggs(int count, bool animate = false)
         {
-            unlockedEggs = PlayerPrefs.GetInt(PrefsKeyEggs, 0);
-            unlockedEggs = Mathf.Clamp(unlockedEggs, 0, MaxEggs);
-        }
+            count = Mathf.Clamp(count, 0, MaxEggs);
+            bool added = count > unlockedEggs;
+            unlockedEggs = count;
+            UpdateEggVisuals(animate && added);
 
-        public void SaveProgress()
-        {
-            PlayerPrefs.SetInt(PrefsKeyEggs, unlockedEggs);
-            PlayerPrefs.Save();
+            if (animate && added && eggSpawnParticles != null && Application.isPlaying)
+            {
+                eggSpawnParticles.transform.position = eggObjects[count - 1].transform.position;
+                eggSpawnParticles.Play();
+            }
         }
 
         /// <summary>
         /// Actualiza la visibilidad de los huevos según el número desbloqueado.
         /// </summary>
-        public void UpdateEggVisuals(bool animateLast = false)
+        private void UpdateEggVisuals(bool animateLast)
         {
             CacheEggReferences();
             CacheBaseScales();
@@ -219,58 +204,6 @@ namespace Wildwing.Environment
                 {
                     eggObjects[i].SetActive(false);
                 }
-            }
-        }
-
-        /// <summary>
-        /// Llamado automáticamente cuando el jugador completa una ruta de aros.
-        /// Retorna el mensaje de estado para el HUD.
-        /// </summary>
-        public string OnCourseCompleted(string courseName)
-        {
-            if (requireUniqueRoutes && !string.IsNullOrEmpty(courseName))
-            {
-                string routeKey = PrefsKeyRoutePrefix + courseName.Trim();
-                if (PlayerPrefs.GetInt(routeKey, 0) == 1)
-                {
-                    return $"🪺 Nido: {unlockedEggs}/{MaxEggs} huevos (Ruta '{courseName}' ya registrada previamente)";
-                }
-                PlayerPrefs.SetInt(routeKey, 1);
-            }
-
-            if (unlockedEggs < MaxEggs)
-            {
-                unlockedEggs++;
-                SaveProgress();
-                UpdateEggVisuals(true);
-
-                // Efecto de partículas en el nido
-                if (eggSpawnParticles != null && Application.isPlaying)
-                {
-                    if (unlockedEggs - 1 < eggObjects.Count && eggObjects[unlockedEggs - 1] != null)
-                    {
-                        eggSpawnParticles.transform.position = eggObjects[unlockedEggs - 1].transform.position;
-                    }
-                    eggSpawnParticles.Play();
-                }
-
-                // Mensajes de celebración progresiva
-                switch (unlockedEggs)
-                {
-                    case 1:
-                        return "🪺 ¡Primer HUEVO conseguido para tu nido! (1/4)";
-                    case 2:
-                        return "🪺 ¡Segundo HUEVO en el nido! La nidada crece (2/4)";
-                    case 3:
-                        return "🪺 ¡Tercer HUEVO conseguido! Casi completo (3/4)";
-                    case 4:
-                    default:
-                        return "🎉 ¡NIDO COMPLETO! Has reunido los 4 huevos (4/4)";
-                }
-            }
-            else
-            {
-                return $"🪺 ¡Nido al completo con los {MaxEggs} huevos a salvo!";
             }
         }
 
@@ -313,39 +246,6 @@ namespace Wildwing.Environment
             {
                 egg.transform.localScale = targetScale;
             }
-        }
-
-        /// <summary>
-        /// Desbloquea un huevo manualmente (útil para pruebas y botones de editor).
-        /// </summary>
-        public void UnlockNextEgg()
-        {
-            if (unlockedEggs < MaxEggs)
-            {
-                unlockedEggs++;
-                SaveProgress();
-                UpdateEggVisuals(Application.isPlaying);
-            }
-        }
-
-        /// <summary>
-        /// Reinicia el nido a 0 huevos.
-        /// </summary>
-        public void ResetAllEggs()
-        {
-            unlockedEggs = 0;
-            SaveProgress();
-            UpdateEggVisuals(false);
-        }
-
-        /// <summary>
-        /// Desbloquea todos los huevos (4/4).
-        /// </summary>
-        public void UnlockAllEggs()
-        {
-            unlockedEggs = MaxEggs;
-            SaveProgress();
-            UpdateEggVisuals(false);
         }
     }
 }
