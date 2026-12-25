@@ -4,8 +4,9 @@ using Wildwing.Falcon;
 namespace Wildwing.Escape
 {
     /// <summary>
-    /// Comprueba que una ruta sirve para escapar: simula a un jugador que cruza todos los aros
+    /// Ajusta el impulso de los aros para que una ruta sirva para dejar atrás al perseguidor: simula a un jugador que cruza todos los aros
     /// contra un halcón que no se despista nunca, con su mismo modelo de vuelo.
+    /// Solo cuenta al perseguidor: de los que atacan de frente, de lado o desde arriba tiene que librarse el jugador.
     /// </summary>
     public sealed class EscapeRouteValidator
     {
@@ -22,7 +23,8 @@ namespace Wildwing.Escape
         /// Busca el impulso más bajo con el que el halcón no alcanza al jugador, para que gane por poco.
         /// Si no basta ni el máximo, le da más ventaja de salida.
         /// </summary>
-        public void MakeWinnable(EscapeRoute route, in FalconFlightSettings falcon, Vector3 falconStart, float reactionDelay)
+        /// <param name="requiredGap">Lo cerca que puede llegar el halcón (m).</param>
+        public void MakeWinnable(EscapeRoute route, in FalconFlightSettings falcon, Vector3 falconStart, float reactionDelay, float requiredGap)
         {
             const int searchSteps = 4;
             const float maxExtraHeadStart = 6f;
@@ -32,7 +34,7 @@ namespace Wildwing.Escape
             route.BoostSpeed = enough;
             route.SimulatedGap = SimulateGap(route, falcon, falconStart, reactionDelay);
 
-            while (route.SimulatedGap < settings.requiredGap && route.ExtraHeadStart < maxExtraHeadStart)
+            while (route.SimulatedGap < requiredGap && route.ExtraHeadStart < maxExtraHeadStart)
             {
                 route.ExtraHeadStart += 1f;
                 route.SimulatedGap = SimulateGap(route, falcon, falconStart, reactionDelay + route.ExtraHeadStart);
@@ -43,7 +45,7 @@ namespace Wildwing.Escape
             {
                 route.BoostSpeed = (tooSlow + enough) * 0.5f;
                 float gap = SimulateGap(route, falcon, falconStart, reactionDelay);
-                if (gap >= settings.requiredGap)
+                if (gap >= requiredGap)
                 {
                     enough = route.BoostSpeed;
                     route.SimulatedGap = gap;

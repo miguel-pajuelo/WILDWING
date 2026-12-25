@@ -105,6 +105,17 @@ namespace Wildwing.Falcon
 
         private void OnDisable() => falcon.Teleported -= Restart;
 
+        /// <summary>Cada halcón deja la estela de su color, el mismo que en la interfaz: se sabe quién ataca.</summary>
+        private void Start()
+        {
+            foreach (TrailRenderer trail in trails)
+            {
+                Color color = falcon.Tactic.Color;
+                color.a = trail.startColor.a;
+                trail.startColor = color;
+            }
+        }
+
         private void OnDestroy()
         {
             if (graph.IsValid()) graph.Destroy();

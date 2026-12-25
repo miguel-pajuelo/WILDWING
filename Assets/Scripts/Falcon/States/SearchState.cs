@@ -29,7 +29,7 @@ namespace Wildwing.Falcon
 
         protected override void Update(float deltaTime)
         {
-            if (Falcon.Perception.SeesPrey && Falcon.IsPreyInTerritory)
+            if (Falcon.Perception.TracksPrey && TimeInState > 0.5f && Falcon.IsPreyInTerritory)
             {
                 Falcon.ChangeState(new ChaseState(Falcon));
                 return;

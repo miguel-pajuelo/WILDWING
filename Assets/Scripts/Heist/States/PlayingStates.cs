@@ -14,7 +14,7 @@ namespace Wildwing.Heist
 
         public override void Tick(float deltaTime)
         {
-            Game.SetObjective(Game.FalconNestPosition, Game.Falcon.IsGuardingNest ? "Nido vigilado" : "¡Nido sin vigilar!");
+            Game.SetObjective(Game.FalconNestPosition, Game.Falcons.IsGuardingNest ? "Nido vigilado" : "¡Nido sin vigilar!");
             if (Game.Thief.IsVulnerable && DistanceTo(Game.FalconNestPosition) < Game.Config.stealRadius) Game.StealEgg();
         }
     }

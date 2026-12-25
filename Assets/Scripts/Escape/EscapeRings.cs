@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Wildwing.Falcon;
 using Wildwing.Rings;
 
 namespace Wildwing.Escape
@@ -9,7 +10,7 @@ namespace Wildwing.Escape
     /// Coloca en el mundo los aros de una EscapeRoute, impulsa al pájaro al cruzarlos y sigue su progreso.
     /// Los aros se reutilizan de una ruta a otra (object pool).
     /// </summary>
-    public class EscapeRings : MonoBehaviour
+    public class EscapeRings : MonoBehaviour, IPreyForecast
     {
         [SerializeField] private FlightRing ringPrefab;
         [SerializeField] private EscapeRouteSettings settings = new EscapeRouteSettings();
@@ -47,6 +48,15 @@ namespace Wildwing.Escape
         public Vector3 NextRingPosition => pool[nextRing].transform.position;
         /// <summary>¿Se ha alejado tanto que la ruta ya no le sirve?</summary>
         public bool IsLost => IsActive && offRoute > lostDistance;
+
+        /// <summary>Punto de la ruta que queda unos metros por delante del jugador, si la está siguiendo.</summary>
+        public bool TryForecast(float metresAhead, out Vector3 point)
+        {
+            const float followingDistance = 120f;
+            bool isFollowing = IsActive && offRoute < followingDistance;
+            point = isFollowing ? route.PositionAt(Mathf.Min(progress + metresAhead, route.Length)) : Vector3.zero;
+            return isFollowing;
+        }
 
         public void Begin(EscapeRoute newRoute, BirdController target)
         {

@@ -10,12 +10,15 @@ namespace Wildwing.Heist
     [Serializable]
     public class HeistStage
     {
-        [Header("Halcón")]
+        [Header("Halcones")]
         public FalconFlightSettings flight;
         [Tooltip("Distancia a la que ve al jugador (m).")] public float sightRange = 200f;
         [Tooltip("Segundos que tarda en reaccionar cuando le roban un huevo: la ventaja de salida.")] public float reactionDelay = 2.4f;
-        [Tooltip("Segundos vigilando el nido entre ronda y ronda. Más = menos ocasiones de entrar.")] public float watchTime = 8f;
+        [Tooltip("Segundos vigilando el nido que dura cada turno de vigilancia pegado al nido.")] public float watchTime = 8f;
+        [Tooltip("Segundos sin nadie de turno en cada relevo: la ocasión de entrar.")] public float watchGap = 8f;
         [Tooltip("Segundos remontando después de cada picado.")] public float recoverTime = 4f;
+        [Tooltip("Cuántos halcones pueden estar en picado a la vez.")] public int maxAttackers = 1;
+        [Tooltip("Segundos mínimos entre un ataque y el siguiente, sea de quien sea.")] public float attackGap = 3.5f;
         [Tooltip("Si te pierde con un huevo, va a cortarte el paso cerca de tu nido.")] public bool ambushes;
 
         [Header("Huida")]

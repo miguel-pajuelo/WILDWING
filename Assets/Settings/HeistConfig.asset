@@ -30,7 +30,10 @@ MonoBehaviour:
     sightRange: 190
     reactionDelay: 2.2
     watchTime: 8
+    watchGap: 9
     recoverTime: 3.8
+    maxAttackers: 1
+    attackGap: 5
     ambushes: 0
     routeDetour: 1.35
     ringSpacing: 140
@@ -45,7 +48,10 @@ MonoBehaviour:
     sightRange: 210
     reactionDelay: 1.8
     watchTime: 9
+    watchGap: 8
     recoverTime: 3.2
+    maxAttackers: 1
+    attackGap: 3.8
     ambushes: 0
     routeDetour: 1.5
     ringSpacing: 145
@@ -60,7 +66,10 @@ MonoBehaviour:
     sightRange: 230
     reactionDelay: 1.5
     watchTime: 10
+    watchGap: 7
     recoverTime: 2.7
+    maxAttackers: 2
+    attackGap: 2.6
     ambushes: 1
     routeDetour: 1.7
     ringSpacing: 150
@@ -75,7 +84,10 @@ MonoBehaviour:
     sightRange: 250
     reactionDelay: 1.2
     watchTime: 11
+    watchGap: 6
     recoverTime: 2.2
+    maxAttackers: 2
+    attackGap: 1.8
     ambushes: 1
     routeDetour: 1.95
     ringSpacing: 155

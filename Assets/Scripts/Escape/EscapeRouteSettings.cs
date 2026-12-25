@@ -18,11 +18,13 @@ namespace Wildwing.Escape
 
         [Header("Aros")]
         [Tooltip("Metros hasta el primer aro.")] public float firstRingDistance = 120f;
+        [Tooltip("Cuánto se mueve cada aro de su sitio al azar (0.25 = un cuarto de la separación).")] [Range(0f, 0.4f)] public float ringJitter = 0.25f;
         [Tooltip("Metros entre el último aro y el nido.")] public float lastRingGap = 90f;
         [Tooltip("Velocidad del impulso: mínima y máxima (m/s).")] public Vector2 boostSpeed = new Vector2(80f, 106f);
         [Tooltip("Segundos que dura el impulso de cada aro.")] public float boostDuration = 1.7f;
 
-        [Header("Garantía")]
-        [Tooltip("El halcón simulado no puede acercarse a menos de esta distancia (m).")] public float requiredGap = 14f;
+        [Header("Ajuste contra el perseguidor")]
+        [Tooltip("Lo cerca que puede llegar el perseguidor simulado (m). Cada ruta usa un valor al azar entre estos dos: unas veces va pegado y otras hay algo de aire.")] public Vector2 chaseMargin = new Vector2(7f, 24f);
+        [Tooltip("Variación al azar de la longitud de la ruta: mínima y máxima.")] public Vector2 lengthVariation = new Vector2(0.85f, 1.2f);
     }
 }

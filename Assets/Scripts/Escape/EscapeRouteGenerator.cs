@@ -11,7 +11,7 @@ namespace Wildwing.Escape
     /// 1. Traza curvas al azar entre dos puntos, con la longitud pedida.
     /// 2. Las adapta al relieve (altura mínima, pendientes y curvas que el pájaro puede volar) y descarta el resto.
     /// 3. De las primeras que cumplen, se queda con la que más sube y baja.
-    /// 4. Simula la persecución (EscapeRouteValidator) y ajusta el impulso hasta que se puede ganar; si no, descarta la ruta y traza otra.
+    /// 4. Simula la persecución (EscapeRouteValidator) y ajusta el impulso hasta que el perseguidor se queda atrás por poco; si no hay forma, traza otra.
     /// </summary>
     public sealed class EscapeRouteGenerator
     {
@@ -36,13 +36,14 @@ namespace Wildwing.Escape
         {
             const int maxAttempts = 6;
             EscapeRoute safest = null;
+            float margin = Range(random, settings.chaseMargin.x, settings.chaseMargin.y);
             for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
                 EscapeRoute route = DrawRoute(start, goal, targetLength, ringSpacing, random);
                 route.TurnAroundTime = Vector3.Angle(heading, route.DirectionAt(0f)) / PlayerTurnRate;
-                validator.MakeWinnable(route, falcon, falconStart, reactionDelay);
+                validator.MakeWinnable(route, falcon, falconStart, reactionDelay, margin);
                 if (safest == null || route.SimulatedGap > safest.SimulatedGap) safest = route;
-                if (route.SimulatedGap >= settings.requiredGap) break; // si no se puede ganar, se descarta y se traza otra
+                if (route.SimulatedGap >= margin) break; // si no se puede ganar, se descarta y se traza otra
             }
             return safest;
         }
@@ -50,13 +51,14 @@ namespace Wildwing.Escape
         private EscapeRoute DrawRoute(Vector3 start, Vector3 goal, float targetLength, float ringSpacing, Random random)
         {
             EscapeRoute best = null;
+            int finalists = random.Next(1, settings.finalists + 1); // a veces vale la primera: no siempre toca la más espectacular
             float bestScore = float.NegativeInfinity;
 
             // Si el relieve no deja ninguna ruta válida, se relajan los límites en vez de quedarse sin ruta.
             for (int pass = 0; pass < 3 && best == null; pass++)
             {
                 int valid = 0;
-                for (int i = 0; i < settings.candidates && valid < settings.finalists; i++)
+                for (int i = 0; i < settings.candidates && valid < finalists; i++)
                 {
                     List<Vector3> line = BuildGroundLine(start, goal, targetLength, random);
                     if (!FitsMap(line) || TightestRadius(line) < settings.minTurnRadius * (1f - 0.3f * pass)) continue;
@@ -68,6 +70,7 @@ namespace Wildwing.Escape
 
                     bestScore = score;
                     best = new EscapeRoute(line, settings.firstRingDistance, ringSpacing, settings.lastRingGap);
+                    ShuffleRings(best, random);
                 }
             }
 
@@ -79,6 +82,14 @@ namespace Wildwing.Escape
             }
 
             return best;
+        }
+
+        /// <summary>Mueve los aros a lo largo de la ruta para que no salgan a intervalos iguales. El primero y el último no cambian.</summary>
+        private void ShuffleRings(EscapeRoute route, Random random)
+        {
+            List<float> rings = route.RingDistances;
+            float jitter = (rings[1] - rings[0]) * settings.ringJitter;
+            for (int i = 1; i < rings.Count - 1; i++) rings[i] += Range(random, -jitter, jitter);
         }
 
         // ------------------------------------------------------------------ trazado en planta
@@ -103,7 +114,7 @@ namespace Wildwing.Escape
             }
 
             // La amplitud se busca por bisección para que la curva mida lo pedido.
-            float wanted = Mathf.Max(distance * 1.05f, targetLength * Range(random, 0.92f, 1.1f));
+            float wanted = Mathf.Max(distance * 1.05f, targetLength * Range(random, settings.lengthVariation.x, settings.lengthVariation.y));
             float low = 0f, high = distance * 1.5f;
             List<Vector3> line = null;
             for (int step = 0; step < 9; step++)

@@ -45,6 +45,14 @@ namespace Wildwing.Falcon
             timeSinceSeen = 0f;
         }
 
+        /// <summary>Otro halcón lo está viendo y avisa: sabe por dónde va, pero para atacar tiene que verlo él.</summary>
+        public void Report(Vector3 position, Vector3 velocity)
+        {
+            PreyPosition = position;
+            PreyVelocity = velocity;
+            timeSinceSeen = 0f;
+        }
+
         public void Sense(Vector3 eye, Vector3 forward, Rigidbody prey, bool preyHasEgg, float sightRange, float deltaTime)
         {
             // Si sabe por dónde anda, mueve la cabeza hacia allí; si no, mira hacia donde vuela.

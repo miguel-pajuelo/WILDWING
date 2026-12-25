@@ -28,7 +28,7 @@ namespace Wildwing.Heist
 
         [Header("Piezas")]
         [SerializeField] private PlayerThief thief;
-        [SerializeField] private FalconController falcon;
+        [SerializeField] private FalconFlock falcons;
         [SerializeField] private EscapeRings rings;
         [SerializeField] private DroppedEgg droppedEgg;
         [SerializeField] private ObjectiveBeacon beacon;
@@ -44,7 +44,7 @@ namespace Wildwing.Heist
 
         public HeistConfig Config => config;
         public PlayerThief Thief => thief;
-        public FalconController Falcon => falcon;
+        public FalconFlock Falcons => falcons;
         public EscapeRings Rings => rings;
         public DroppedEgg DroppedEgg => droppedEgg;
         public ObjectiveBeacon Beacon => beacon;
@@ -70,16 +70,16 @@ namespace Wildwing.Heist
 
         private void OnEnable()
         {
-            falcon.PreyHit += OnPreyHit;
-            falcon.NearMiss += OnNearMiss;
-            falcon.StoopStarted += OnStoopStarted;
+            falcons.PreyHit += OnPreyHit;
+            falcons.NearMiss += OnNearMiss;
+            falcons.StoopStarted += OnStoopStarted;
         }
 
         private void OnDisable()
         {
-            falcon.PreyHit -= OnPreyHit;
-            falcon.NearMiss -= OnNearMiss;
-            falcon.StoopStarted -= OnStoopStarted;
+            falcons.PreyHit -= OnPreyHit;
+            falcons.NearMiss -= OnNearMiss;
+            falcons.StoopStarted -= OnStoopStarted;
             Time.timeScale = 1f;
         }
 
@@ -108,7 +108,7 @@ namespace Wildwing.Heist
             TimeLeft = config.timeLimit;
 
             (falconNest.transform.position, homeNest.transform.position) = sites.Pick(random);
-            falcon.Initialize(thief, FalconNestPosition, HomePosition);
+            falcons.Initialize(thief, rings, FalconNestPosition, HomePosition);
             falconNest.SetEggs(config.EggCount);
             homeNest.SetEggs(0);
             rings.End();
@@ -117,7 +117,7 @@ namespace Wildwing.Heist
 
             Vector3 toNest = FalconNestPosition - HomePosition;
             thief.Respawn(HomePosition + Vector3.up * spawnHeight, Mathf.Atan2(toNest.x, toNest.z) * Mathf.Rad2Deg);
-            falcon.ResetToNest(Stage);
+            falcons.ResetToNest(Stage);
         }
 
         public void StartMatch()
@@ -144,7 +144,7 @@ namespace Wildwing.Heist
         {
             droppedEgg.Hide();
             falconNest.SetEggs(falconNest.EggCount + 1);
-            falcon.StandDown(Stage);
+            falcons.StandDown(Stage);
             Announce("El huevo ha vuelto al nido del halcón", 3.5f);
             machine.ChangeState(new StealState(this));
         }
@@ -162,8 +162,8 @@ namespace Wildwing.Heist
                 return;
             }
 
-            falcon.StandDown(Stage);
-            Announce($"¡Huevo a salvo! {DeliveredEggs} de {config.EggCount}\nEl halcón está más furioso", 4f);
+            falcons.StandDown(Stage);
+            Announce($"¡Huevo a salvo! {DeliveredEggs} de {config.EggCount}\nLos halcones están más furiosos", 4f);
             machine.ChangeState(new StealState(this));
         }
 
@@ -172,14 +172,14 @@ namespace Wildwing.Heist
         {
             Vector3 start = thief.Body.position;
             Vector3 goal = HomePosition + Vector3.up * spawnHeight;
-            return routes.Generate(start, thief.Body.linearVelocity, goal, length, Stage.ringSpacing, Stage.flight, falcon.Flight.Position, Stage.reactionDelay, random);
+            return routes.Generate(start, thief.Body.linearVelocity, goal, length, Stage.ringSpacing, Stage.flight, falcons.Leader.Flight.Position, Stage.reactionDelay, random);
         }
 
         private void BeginEscape(float length, Vector3 alarmPosition)
         {
             EscapeRoute route = PlanRoute(length);
             thief.TakeEgg(Stage.eggDrag);
-            falcon.OnEggStolen(alarmPosition, route.ExtraHeadStart);
+            falcons.OnEggStolen(alarmPosition, route.ExtraHeadStart);
             rings.Begin(route, thief.Bird);
             FlightRingAudio.PlayStartChime();
             machine.ChangeState(new EscapeState(this));
@@ -201,7 +201,7 @@ namespace Wildwing.Heist
 
         public void Announce(string message, float seconds) => Announced?.Invoke(message, seconds);
 
-        // ------------------------------------------------------------------ halcón
+        // ------------------------------------------------------------------ halcones
 
         private void OnPreyHit()
         {
@@ -214,7 +214,7 @@ namespace Wildwing.Heist
 
             if (Lives <= 0)
             {
-                EndMatch(false, "El halcón te ha cazado.");
+                EndMatch(false, "Los halcones te han cazado.");
                 return;
             }
 
@@ -237,9 +237,9 @@ namespace Wildwing.Heist
             Announce("¡Esquivado!", 1.2f);
         }
 
-        private void OnStoopStarted()
+        private void OnStoopStarted(FalconController falcon)
         {
-            if (Phase is PlayingState) Announce("¡PICADO! Gira en el último momento", 1.4f);
+            if (Phase is PlayingState) Announce($"¡{falcon.Tactic.Name} en picado!\nGira en el último momento", 1.4f);
         }
     }
 }

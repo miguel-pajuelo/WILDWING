@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Wildwing.Falcon;
 
 namespace Wildwing.Heist
 {
-    /// <summary>Interfaz de la partida: marcador, avisos, dónde está el objetivo, por dónde viene el halcón y pantallas de inicio y fin.</summary>
+    /// <summary>Interfaz de la partida: marcador, avisos, dónde está el objetivo, por dónde vienen los halcones y pantallas de inicio y fin.</summary>
     [RequireComponent(typeof(HeistGame))]
     public class HeistHud : MonoBehaviour
     {
@@ -14,8 +15,7 @@ namespace Wildwing.Heist
         private static readonly Color Danger = new Color(1f, 0.25f, 0.2f);
         private static readonly Color Calm = new Color(0.8f, 0.85f, 0.9f);
 
-        [SerializeField] private FalconController falcon;
-
+        private readonly List<Rect> labels = new List<Rect>(); // las ya colocadas en este fotograma
         private HeistGame game;
         private Camera view;
         private GUIStyle text;
@@ -74,8 +74,9 @@ namespace Wildwing.Heist
             Fill(box, Panel);
             Label(new Rect(box.x, box.y + 30f, box.width, 80f), "WILDWING", 64, Gold);
             Label(new Rect(box.x + 50f, box.y + 115f, box.width - 100f, 170f),
-                  $"Roba los {game.Config.EggCount} huevos del nido del halcón y llévalos al tuyo, de uno en uno.\n" +
-                  "Es más rápido que tú, pero gira peor: con el huevo encima, sigue los aros para dejarlo atrás.", 26, Color.white);
+                  $"Roba los {game.Config.EggCount} huevos de los halcones y llévalos a tu nido, de uno en uno.\n" +
+                  "Los aros te impulsan, pero no bastan: cada halcón caza a su manera.\n" +
+                  "Son más rápidos que tú y giran peor: esquívalos en el último momento.", 26, Color.white);
             Label(new Rect(box.x + 50f, box.y + 295f, box.width - 100f, 150f),
                   "A / D  girar      Espacio  aletear y subir      Shift  picado\nW  planear      S  frenar", 24, Calm);
             Label(new Rect(box.x, box.y + 460f, box.width, 60f), "Pulsa ENTER para empezar", 34, Gold);
@@ -105,10 +106,11 @@ namespace Wildwing.Heist
             if (game.Rings.IsActive && game.Rings.Chain > 1)
                 Label(new Rect(width * 0.5f - 200f, 74f, 400f, 40f), $"Cadena x{game.Rings.Chain}", 26, Gold);
 
+            labels.Clear();
             float distance = Vector3.Distance(game.Thief.Body.position, game.Objective);
             // Los aros ya se ven: solo se señalan si quedan fuera de la pantalla, para no tapar al pájaro.
             DrawMarker(game.Objective, $"{game.ObjectiveName}\n{distance:F0} m", Gold, scale, onlyOffScreen: game.Rings.HasNextRing);
-            DrawFalconMarker(scale);
+            foreach (FalconController falcon in game.Falcons.Falcons) DrawFalconMarker(falcon, scale);
 
             if (Time.time < messageUntil)
             {
@@ -118,16 +120,16 @@ namespace Wildwing.Heist
             }
         }
 
-        private void DrawFalconMarker(float scale)
+        private void DrawFalconMarker(FalconController falcon, float scale)
         {
             // Solo se marca si te persigue o está cerca: si no, encontrarlo es cosa del jugador.
             Vector3 position = falcon.Flight.Position;
             float distance = Vector3.Distance(game.Thief.Body.position, position);
             if (!falcon.IsHunting && distance > 350f) return;
 
-            Color color = falcon.IsStooping ? Danger : falcon.IsHunting ? new Color(1f, 0.6f, 0.2f) : Calm;
+            Color color = falcon.IsHunting ? falcon.Tactic.Color : Calm;
             if (falcon.IsStooping && Mathf.Repeat(Time.time * 6f, 1f) < 0.35f) color.a = 0.4f;
-            DrawMarker(position, $"HALCÓN\n{distance:F0} m", color, scale);
+            DrawMarker(position, $"{falcon.Tactic.Name}\n{distance:F0} m", color, scale);
         }
 
         /// <summary>Etiqueta sobre un punto del mundo; si queda fuera de la pantalla, se pega al borde en su dirección.</summary>
@@ -139,10 +141,12 @@ namespace Wildwing.Heist
             var point = new Vector2(screen.x / scale, ReferenceHeight - screen.y / scale);
             var center = new Vector2(width * 0.5f, ReferenceHeight * 0.5f);
 
-            var safe = new Rect(90f, 130f, width - 180f, ReferenceHeight - 230f);
+            var safe = new Rect(125f, 150f, width - 250f, ReferenceHeight - 230f);
             if (local.z <= 0f || !safe.Contains(point))
             {
                 var direction = new Vector2(local.x, -local.y);
+                // Lo que queda detrás se marca en la parte de abajo.
+                if (local.z <= 0f) direction.y = Mathf.Max(Mathf.Abs(direction.x), Mathf.Abs(direction.y), 0.1f);
                 if (direction.sqrMagnitude < 1e-4f) direction = Vector2.up;
                 direction.Normalize();
                 float reach = Mathf.Min(safe.width * 0.5f / Mathf.Max(Mathf.Abs(direction.x), 1e-3f),
@@ -155,7 +159,20 @@ namespace Wildwing.Heist
             }
 
             Fill(new Rect(point.x - 6f, point.y - 6f, 12f, 12f), color);
-            Label(new Rect(point.x - 110f, point.y - 68f, 220f, 56f), label, 20, color);
+            Label(FreePlace(new Rect(point.x - 110f, point.y - 68f, 220f, 56f)), label, 20, color);
+        }
+
+        /// <summary>Si la etiqueta pisa a otra, la sube hasta que quepa.</summary>
+        private Rect FreePlace(Rect label)
+        {
+            for (int i = 0; i < labels.Count; i++)
+            {
+                if (!labels[i].Overlaps(label)) continue;
+                label.y = labels[i].y - label.height;
+                i = -1; // en el sitio nuevo puede pisar a otra: se vuelve a mirar desde el principio
+            }
+            labels.Add(label);
+            return label;
         }
 
         // ------------------------------------------------------------------ utilidades

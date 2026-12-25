@@ -3,47 +3,42 @@ using UnityEngine;
 namespace Wildwing.Falcon
 {
     /// <summary>
-    /// Protege el nido alternando dos cosas: vigila dando vueltas pegado a él y, cada cierto tiempo, sale de ronda
-    /// a mirar los alrededores. La ronda deja el nido solo unos segundos: es el momento de entrar.
+    /// Protege el nido. Los halcones se turnan: uno vigila dando vueltas pegado a él y los demás rondan los alrededores.
+    /// En el relevo el nido se queda solo unos segundos: es el momento de entrar.
     /// </summary>
     public sealed class GuardState : FalconState
     {
-        private const float MaxPatrolTime = 14f;
+        private const float MaxLegTime = 14f;
 
-        private float phaseTime;
-        private bool patrolling;
+        private float legTime = MaxLegTime;
         private Vector3 patrolPoint;
 
         public GuardState(FalconController falcon) : base(falcon) { }
 
         protected override void Update(float deltaTime)
         {
-            if (Falcon.CanAttack)
-            {
-                Falcon.ChangeState(new ChaseState(Falcon));
-                return;
-            }
-
-            phaseTime += deltaTime;
-            if (patrolling) Patrol(deltaTime);
-            else Watch(deltaTime);
+            if (Falcon.CanAttack) Falcon.ChangeState(new ChaseState(Falcon));
+            else if (Falcon.Flock.IsOnWatch(Falcon)) Watch(deltaTime);
+            else Patrol(deltaTime);
         }
 
         private void Watch(float deltaTime)
         {
-            Orbit(Falcon.NestPosition + Vector3.up * Falcon.WatchHeight, Falcon.WatchRadius, 0.5f, deltaTime);
-            if (phaseTime < Falcon.Stage.watchTime) return;
-
-            patrolling = true;
-            phaseTime = 0f;
-            patrolPoint = Falcon.PickPatrolPoint();
+            legTime = MaxLegTime; // al acabar el turno, sale hacia un punto nuevo
+            Vector3 post = Falcon.NestPosition + Vector3.up * Falcon.WatchHeight;
+            bool farAway = Vector3.Distance(Falcon.Flight.Position, post) > Falcon.WatchRadius * 2f;
+            Orbit(post, Falcon.WatchRadius, farAway ? 1f : 0.5f, deltaTime);
         }
 
         private void Patrol(float deltaTime)
         {
+            legTime += deltaTime;
+            if (legTime >= MaxLegTime || Vector3.Distance(Falcon.Flight.Position, patrolPoint) < 60f)
+            {
+                patrolPoint = Falcon.PickPatrolPoint();
+                legTime = 0f;
+            }
             Falcon.FlyTowards(patrolPoint, 0.7f, false, deltaTime);
-            if (Vector3.Distance(Falcon.Flight.Position, patrolPoint) < 60f || phaseTime > MaxPatrolTime)
-                Falcon.ChangeState(new ReturnState(Falcon));
         }
     }
 }

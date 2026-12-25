@@ -15,7 +15,7 @@ namespace Wildwing.Falcon
             Vector3 climb = toPrey.normalized * 100f + Vector3.up * 55f;
             Falcon.FlyTowards(flight.Position + climb, 0.8f, false, deltaTime);
 
-            if (TimeInState >= Falcon.Stage.recoverTime) Falcon.ChangeState(new ChaseState(Falcon));
+            if (TimeInState >= Falcon.RecoverTime) Falcon.ChangeState(new ChaseState(Falcon));
         }
     }
 }

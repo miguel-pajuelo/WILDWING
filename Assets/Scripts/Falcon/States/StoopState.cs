@@ -21,8 +21,7 @@ namespace Wildwing.Falcon
             FalconPerception perception = Falcon.Perception;
             FalconFlightModel flight = Falcon.Flight;
 
-            Vector3 target = FalconFlightModel.LeadPoint(flight.Position, flight.Speed, perception.PreyPosition, perception.PreyVelocity, 2f);
-            Falcon.FlyTowards(target, 1f, true, deltaTime);
+            Falcon.FlyTowards(Falcon.Tactic.AimPoint(out _), Falcon.Tactic.SpeedFactor, true, deltaTime);
 
             Vector3 toPrey = Falcon.Prey.Body.position - flight.Position;
             float distance = toPrey.magnitude;
@@ -36,7 +35,8 @@ namespace Wildwing.Falcon
             }
 
             bool passed = Vector3.Dot(flight.Direction, toPrey) < 0f && distance > closest + 3f;
-            if (!passed && perception.TracksPrey && TimeInState < MaxDuration) return;
+            bool outrun = distance > closest + 25f; // se le escapa: deja el turno a otro
+            if (!passed && !outrun && perception.TracksPrey && TimeInState < MaxDuration) return;
 
             if (passed && closest < Falcon.NearMissRadius) Falcon.RaiseNearMiss();
             Falcon.ChangeState(new RecoverState(Falcon));

@@ -1,6 +1,6 @@
 # WILDWING: guía para Claude
 
-Juego de vuelo y persecución en Unity 6 (URP, C#), con teclado y ratón: el jugador roba los huevos del nido de un halcón.
+Juego de vuelo y persecución en Unity 6 (URP, C#), con teclado y ratón: el jugador roba los huevos de un nido protegido por cuatro halcones.
 Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a `main`.
 
 ## Alcance actual: solo el juego
@@ -51,18 +51,24 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
   `Oak_Tree`, `Pine_Tree`, `Plane_Tree` y `Shrub`, "Generate Mesh LODs" (de ahí salen sus niveles de detalle).
 - **Git LFS:** el repositorio lo usa para archivos binarios.
 
-## Partida, halcón y rutas
+## Partida, halcones y rutas
 
 - `HeistGame` guarda el marcador y conecta las piezas; cada fase es un estado (`Heist/States`). La IA (`FalconController`) usa
   la misma `StateMachine` (`Falcon/States`).
-- `FalconFlightModel` lo usan el halcón de la escena **y** `EscapeRouteValidator`, que simula la persecución antes de dar por
-  buena una ruta. Si cambias cómo vuela el halcón o el impulso de los aros, cambia en los dos: no lo dupliques.
-- El halcón no hace trampas: los estados solo usan lo que sabe `FalconPerception`, no la posición real del jugador
-  (salvo para detectar el golpe).
+- `FalconFlock` crea los halcones y los coordina (turnos de vigilancia, turnos de ataque, avisos entre ellos). `HeistGame` habla
+  con la bandada, nunca con un halcón suelto. Para probar con menos halcones basta con quitar elementos de su lista `styles`.
+- Todos los halcones comparten estados, visión y vuelo; solo cambia su `HuntTactic` (`Falcon/Tactics`, patrón Strategy). Un
+  halcón nuevo = una táctica nueva + un valor de `HuntStyle`; no añadas `if` por tipo de halcón en los estados.
+- Interceptor y Cazador de altura apuntan a la ruta de aros (`IPreyForecast`) a propósito: castigan a quien la sigue a ciegas.
+  El resultado no se decide con dados: el azar solo cambia la situación (rutas, aros, turnos, reacción).
+- `FalconFlightModel` lo usan los halcones de la escena **y** `EscapeRouteValidator`, que simula la persecución y ajusta el
+  impulso de los aros. Solo cuenta con el Perseguidor (el líder); de los demás se libra el jugador. Si cambias cómo vuela el halcón o el impulso de los aros, cambia en los dos: no lo dupliques.
+- Los halcones no hacen trampas: estados y tácticas solo usan lo que sabe `FalconPerception`, no la posición real del jugador
+  (salvo para detectar el golpe) y, si la está siguiendo, su ruta de aros, que está a la vista.
 - `NestSites` elige al azar, en cada partida, una de 7 montañas para el halcón y uno de 9 cerros más bajos para el jugador
   (a 900-1450 m y con 140 m de desnivel como mínimo). Los sitios son objetos vacíos de la escena, en `[HEIST]/Sitios de nidos`.
   Dentro de una partida no cambian. El terreno no se ha modificado: avisa al usuario antes de tocarlo.
-- `ReturnState`: al acabar una huida, el halcón vuelve al nido más rápido que el jugador a propósito, para que siempre lo
+- `ReturnState`: al acabar una huida, los halcones vuelven al nido más rápido que el jugador a propósito, para que siempre lo
   encuentre vigilado.
 - `Editor/FalconUnderwing.cs` prepara `Falcon.fbx` al importarlo (cara inferior de las alas, silueta). El modelo necesita dos
   materiales, en este orden: `Falcon` y `Falcon_Under`.
