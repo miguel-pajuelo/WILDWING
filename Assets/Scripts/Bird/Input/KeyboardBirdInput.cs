@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Control por teclado (nuevo Input System).
+/// Control por teclado (nuevo Input System). Las teclas salen de <see cref="PlayerControls"/>; al empezar son:
 ///   (nada)  -> vuela aleteando a velocidad de crucero
 ///   W       -> planear (alas quietas, conserva velocidad)
 ///   S       -> frenar / air-brake (cuerpo vertical, alas abiertas aleteando)
@@ -12,13 +12,23 @@ using UnityEngine.InputSystem;
 ///
 /// Los ejes se suavizan para que el control sea progresivo (valores continuos).
 /// </summary>
+[RequireComponent(typeof(PlayerControls))]
 public class KeyboardBirdInput : BirdInputSource
 {
     [Tooltip("Velocidad (unidades/s) a la que cada eje llega a su objetivo. Más alto = más brusco.")]
     [SerializeField] private float responsiveness = 4f;
 
+    private KeyBindings bindings;
     private BirdInput current;
     private bool flapPending;
+
+    private void Awake() => bindings = GetComponent<PlayerControls>().Bindings;
+
+    private void OnDisable()
+    {
+        current = BirdInput.None;
+        flapPending = false;
+    }
 
     private void Update()
     {
@@ -26,17 +36,17 @@ public class KeyboardBirdInput : BirdInputSource
         if (kb == null) { current = BirdInput.None; return; }
 
         // Aletazo: se guarda hasta que el controlador lo lea (una pulsación o un clic = un aleteo).
-        if (kb.spaceKey.wasPressedThisFrame) flapPending = true;
+        if (bindings.WasPressed(PlayerAction.Flap, kb)) flapPending = true;
         Mouse mouse = Mouse.current;
         if (mouse != null && mouse.leftButton.wasPressedThisFrame) flapPending = true;
 
-        float targetForward = (kb.wKey.isPressed || kb.upArrowKey.isPressed) ? 1f : 0f;
-        float targetBrake = (kb.sKey.isPressed || kb.downArrowKey.isPressed) ? 1f : 0f;
-        float targetDive = (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) ? 1f : 0f;
+        float targetForward = bindings.IsHeld(PlayerAction.Glide, kb) ? 1f : 0f;
+        float targetBrake = bindings.IsHeld(PlayerAction.Brake, kb) ? 1f : 0f;
+        float targetDive = bindings.IsHeld(PlayerAction.Dive, kb) ? 1f : 0f;
 
         float targetTurn = 0f;
-        if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) targetTurn -= 1f;
-        if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) targetTurn += 1f;
+        if (bindings.IsHeld(PlayerAction.TurnLeft, kb)) targetTurn -= 1f;
+        if (bindings.IsHeld(PlayerAction.TurnRight, kb)) targetTurn += 1f;
 
         float step = responsiveness * Time.deltaTime;
         current.Forward = Mathf.MoveTowards(current.Forward, targetForward, step);

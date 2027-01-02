@@ -19,7 +19,7 @@ namespace Wildwing.Heist
 
         public override void Tick(float deltaTime)
         {
-            if (IsEnterPressed) Game.StartMatch();
+            if (IsEnterPressed) Game.RestartMatch();
         }
     }
 }

@@ -98,8 +98,9 @@ namespace Wildwing.Heist
             falcons.EggReturned -= ReturnEgg;
             starlings.CoverStarted -= OnCoverStarted;
             starlings.CoverEnded -= OnCoverEnded;
-            Time.timeScale = 1f;
         }
+
+        private void OnDestroy() => Time.timeScale = 1f;
 
         private void Start()
         {
@@ -145,10 +146,16 @@ namespace Wildwing.Heist
             starlings.Begin(thief.Body, falcons.Falcons.Select(falcon => falcon.transform).ToList());
         }
 
-        public void StartMatch()
+        /// <summary>Empieza la partida que ha dejado preparada la presentación.</summary>
+        public void StartMatch() => machine.ChangeState(new StealState(this));
+
+        /// <summary>Otra partida desde el principio, sin presentación, se haya quedado donde se haya quedado la anterior.</summary>
+        public void RestartMatch()
         {
-            if (Phase is GameOverState) ResetMatch(); // la primera partida la deja preparada la presentación
-            machine.ChangeState(new StealState(this));
+            ResetMatch();
+            StartMatch();
+            cinematic.Cut();
+            Announce("", 0f); // que no quede en pantalla un aviso de la anterior
         }
 
         public void StealEgg()

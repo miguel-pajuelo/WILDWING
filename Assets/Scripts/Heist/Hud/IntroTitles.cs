@@ -18,14 +18,14 @@ namespace Wildwing.Heist
 
             if (intro.Shot.HasTitle) DrawTitle(time, duration);
             DrawCaption(intro.Shot.Captions, time, duration);
-            canvas.Fill(new Rect(0f, 0f, canvas.Width, HudCanvas.Height), new Color(0f, 0f, 0f, intro.Darkness));
+            canvas.Cover(new Color(0f, 0f, 0f, intro.Darkness));
 
             // Al final las bandas se retiran: ya se está jugando.
             float bars = BarHeight * (intro.IsLastShot ? Mathf.SmoothStep(1f, 0f, (time - duration + 1.6f) / 1.4f) : 1f);
             canvas.Fill(new Rect(0f, 0f, canvas.Width, bars), Color.black);
             canvas.Fill(new Rect(0f, HudCanvas.Height - bars, canvas.Width, bars), Color.black);
             if (!intro.IsLastShot)
-                canvas.Text(new Rect(canvas.Width - 330f, HudCanvas.Height - 82f, 300f, 46f), "ENTER  saltar", 22, new Color(1f, 1f, 1f, 0.45f), FontStyle.Normal);
+                canvas.Text(new Rect(canvas.Width - 430f, HudCanvas.Height - 82f, 400f, 46f), "ESC  menú      ENTER  saltar", 22, new Color(1f, 1f, 1f, 0.45f), FontStyle.Normal);
         }
 
         private void DrawTitle(float time, float duration)
@@ -34,7 +34,7 @@ namespace Wildwing.Heist
             float credits = Visibility(time, 2.1f, duration, 1f);
             canvas.Text(new Rect(0f, 215f, canvas.Width, 190f), "W I L D W I N G", 140, new Color(1f, 1f, 1f, title), FontStyle.Normal);
             float line = 520f * title;
-            canvas.Fill(new Rect((canvas.Width - line) * 0.5f, 412f, line, 3f), new Color(1f, 0.82f, 0.3f, title));
+            canvas.Fill(new Rect((canvas.Width - line) * 0.5f, 412f, line, 3f), HudPalette.Fade(HudPalette.Gold, title));
             canvas.Text(new Rect(0f, 424f, canvas.Width, 60f), "un juego de Miguel Pajuelo y Jorge Ois", 30, new Color(1f, 1f, 1f, 0.85f * credits), FontStyle.Normal);
         }
 

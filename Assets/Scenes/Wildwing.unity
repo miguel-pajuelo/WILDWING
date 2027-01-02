@@ -133,6 +133,9 @@ GameObject:
   - component: {fileID: 15463382}
   - component: {fileID: 15463381}
   - component: {fileID: 15463383}
+  - component: {fileID: 15463384}
+  - component: {fileID: 15463385}
+  - component: {fileID: 15463386}
   m_Layer: 0
   m_Name: Partida
   m_TagString: Untagged
@@ -167,6 +170,51 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4610d1cacfb9644d9363eed9398cfef, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Heist.HeistHud
+  controls: {fileID: 1783879330}
+--- !u!114 &15463386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 15463377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2bf17cb8a24a46ab8ad77c38bc35bbd1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Heist.PauseMenu
+  controls: {fileID: 1783879330}
+--- !u!114 &15463385
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 15463377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 455efebd8e42405aaca93e1b328b2764, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Heist.GameSession
+--- !u!114 &15463384
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 15463377}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a9934f127984d07b9d8c13dda7617b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Heist.GamePause
+  stopped:
+  - {fileID: 15463380}
+  - {fileID: 15463379}
+  - {fileID: 1783879318}
+  - {fileID: 1783879331}
+  - {fileID: 330585548}
+  - {fileID: 330585549}
 --- !u!114 &15463380
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -923,59 +971,53 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b715a8a49be9da408504cc428c6a2db, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BirdCameraFollow
-  target: {fileID: 1783879313}
-  autoDetectVR: 1
-  isIVRyActive: 0
-  sideBySideVR: 0
-  ipd: 0.064
-  enableVRToggleKey: 1
+  bird: {fileID: 1783879317}
   firstPersonMode: 0
-  firstPersonOffset: {x: 0, y: 0.22, z: 0.38}
-  distance: 6
-  height: 2
-  lookOffset: {x: 0, y: 0.35, z: 0}
-  yawSmoothing: 6
-  enableScrollZoom: 1
-  minDistance: 1.8
-  maxDistance: 8
-  zoomSpeed: 0.5
-  climbingHeightOffset: -0.35
-  climbLookAbove: 0.3
-  climbAngleForMaxCameraShift: 50
-  divingHeightOffset: 0.5
-  diveAngleForFullEffect: 40
-  pitchEffectSmoothTime: 0.3
-  followGuide: 0
-  guideLookWeight: 0.85
-  guideMarker: {fileID: 0}
-  enableFreeLook: 1
-  mouseSensitivity: 2
-  requireRightClickToLook: 1
-  pitchLookLimits: {x: -75, y: 75}
-  yawLookLimits: {x: -140, y: 140}
-  autoRecenter: 1
-  recenterDelay: 1.2
-  recenterSpeed: 3
-  recenterXRPitchToo: 0
-  keepRunningInBackground: 1
-  recenterKeyWorksInBackground: 1
-  hyperImuPort: 5555
-  hyperImuSensitivity: 1
-  invertHyperImuYaw: 0
-  invertHyperImuPitch: 0
-  hyperImuOrientation: 0
-  hyperImuSmoothTime: 0.05
-  avoidObstacles: 1
-  obstacleLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  collisionRadius: 0.25
-  minCollisionDistance: 0.6
-  collisionRecoverTime: 0.3
-  widenFovWithSpeed: 1
-  fieldOfView: 65
-  maxSpeedFov: 80
-  fovSmoothing: 3
+  firstPerson:
+    headOffset: {x: 0, y: 0.22, z: 0.38}
+  thirdPerson:
+    lookOffset: {x: 0, y: 0.35, z: 0}
+    zoom:
+      startDistance: 6
+      enableScroll: 1
+      minDistance: 1.8
+      maxDistance: 8
+      step: 0.5
+    heading:
+      smoothing: 6
+      followGuide: 0
+      guideWeight: 0.85
+      guide: {fileID: 865890983}
+    elevation:
+      height: 2
+      climbOffset: -0.35
+      climbLookUp: 0.3
+      fullClimbAngle: 50
+      diveOffset: 0.5
+      fullDiveAngle: 40
+      smoothTime: 0.3
+    collision:
+      avoidObstacles: 1
+      obstacleLayers:
+        serializedVersion: 2
+        m_Bits: 4294967295
+      radius: 0.25
+      minDistance: 0.6
+      recoverTime: 0.3
+  freeLook:
+    enabled: 1
+    sensitivity: 2
+    requireRightClick: 1
+    pitchLimits: {x: -75, y: 75}
+    yawLimits: {x: -140, y: 140}
+    autoRecenter: 1
+    recenterDelay: 1.2
+    recenterSpeed: 3
+  fieldOfView:
+    baseFov: 65
+    widenWithSpeed: 1
+    maxSpeedFov: 80
+    smoothing: 3
 --- !u!114 &330585549
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5414,6 +5456,8 @@ GameObject:
   - component: {fileID: 1783879317}
   - component: {fileID: 1783879316}
   - component: {fileID: 1783879319}
+  - component: {fileID: 1783879330}
+  - component: {fileID: 1783879331}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -5610,6 +5654,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeyboardBirdInput
   responsiveness: 4
+--- !u!114 &1783879331
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1783879312}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d414c53add44b65a165d41db8dd7122, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraKeys
+  birdCamera: {fileID: 330585548}
+--- !u!114 &1783879330
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1783879312}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b231d2f4a5624dbeac3423e09e32d3af, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerControls
 --- !u!114 &1783879319
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8365,6 +8434,169 @@ SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: 3070130559038268919, guid: db6e49a961a101a4fae060afa788aeaa, type: 3}
   m_PrefabInstance: {fileID: 2079515722}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &865890982
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 865890984}
+  - component: {fileID: 865890983}
+  m_Layer: 0
+  m_Name: FlightPathMarker
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &865890984
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 865890982}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &865890983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 865890982}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26492753222490a499e3d9e57620a2b9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FlightPathMarker
+  bird: {fileID: 1783879317}
+  viewCamera: {fileID: 0}
+  distanceAhead: 2.2
+  heightAbove: 0.45
+  minSpeedForVelocity: 1.5
+  headingSmoothTime: 0
+  pitchMinCutoff: 1.5
+  pitchBeta: 0.04
+  pitchDerivativeCutoff: 1
+  arrowColor: {r: 1, g: 1, b: 1, a: 0.9}
+  arrowLength: 0.45
+  headLengthRatio: 0.45
+  headRadiusRatio: 0.2
+  shaftRadiusRatio: 0.08
+  shadowBrightness: 0.55
+  constantScreenSize: 0
+  screenSize: 0.08
+  enablePulsing: 1
+--- !u!1 &1481050687
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1481050689}
+  - component: {fileID: 1481050688}
+  m_Layer: 0
+  m_Name: AirFlowParticles
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1481050689
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1481050687}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1481050688
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1481050687}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 941cf8222e8488846919478ac00a10d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AirFlowParticles
+  bird: {fileID: 1783879317}
+  minThickness: 0.012
+  maxThickness: 0.045
+  minLengthScale: 1.4
+  maxLengthScale: 2.8
+  minEmission: 4
+  maxEmission: 22
+  windColor: {r: 0.85, g: 0.96, b: 1, a: 0.22}
+--- !u!1 &83112475
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 83112477}
+  - component: {fileID: 83112476}
+  m_Layer: 0
+  m_Name: FlightDebugHUD
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &83112477
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83112475}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &83112476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 83112475}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc5a709f4e76b9644a92b2109ab663a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FlightDebugHUD
+  bird: {fileID: 1783879317}
+  flightCamera: {fileID: 0}
+  showHUD: 1
+  alwaysShowFps: 1
+  refreshInterval: 0.25
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -8376,3 +8608,6 @@ SceneRoots:
   - {fileID: 659887615}
   - {fileID: 649398837}
   - {fileID: 312966004}
+  - {fileID: 865890984}
+  - {fileID: 1481050689}
+  - {fileID: 83112477}

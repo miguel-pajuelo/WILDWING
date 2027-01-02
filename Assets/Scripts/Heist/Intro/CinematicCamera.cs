@@ -28,6 +28,9 @@ namespace Wildwing.Heist
         /// <summary>Vuelve a la cámara del juego sin cortes, en esos segundos.</summary>
         public void Release(float seconds) => releaseSpeed = 1f / seconds;
 
+        /// <summary>Vuelve a la cámara del juego de golpe.</summary>
+        public void Cut() => shot = null;
+
         private void LateUpdate()
         {
             if (shot == null) return;

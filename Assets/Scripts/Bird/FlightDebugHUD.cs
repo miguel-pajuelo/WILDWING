@@ -24,6 +24,7 @@ public class FlightDebugHUD : MonoBehaviour
     [SerializeField] private float refreshInterval = 0.25f;
 
     private Rigidbody birdRb;
+    private PlayerControls controls;
     private GUIStyle shadowStyle;
     private GUIStyle textStyle;
 
@@ -42,7 +43,11 @@ public class FlightDebugHUD : MonoBehaviour
     private void Awake()
     {
         if (bird == null) bird = FindAnyObjectByType<BirdController>();
-        if (bird != null) birdRb = bird.GetComponent<Rigidbody>();
+        if (bird != null)
+        {
+            birdRb = bird.GetComponent<Rigidbody>();
+            controls = bird.GetComponent<PlayerControls>();
+        }
         if (flightCamera == null) flightCamera = Camera.main;
     }
 
@@ -92,24 +97,12 @@ public class FlightDebugHUD : MonoBehaviour
             ? $" | G-Assist: {bird.GroundAssistTimer:F1}s (g={bird.GroundAssistGravity:0.#})"
             : "";
 
-        string vrModeStr = "";
-        if (BirdCameraFollow.Instance != null)
-        {
-            if (BirdCameraFollow.Instance.IsIVRyActive)
-                vrModeStr = " | VR: iVRy [CONECTADO]";
-            else if (BirdCameraFollow.Instance.IsSideBySideVR)
-                vrModeStr = $" | VR SBS ({BirdCameraFollow.Instance.IPD * 1000f:F0}mm)";
-            else
-                vrModeStr = " | VR: Desconectado (Modo Normal)";
-
-            if (BirdCameraFollow.Instance.IsFirstPersonMode)
-                vrModeStr += " [Cabina]";
-            if (BirdCameraFollow.Instance.IsReceivingHyperIMU && !BirdCameraFollow.Instance.IsIVRyActive)
-                vrModeStr += $" [GYRO: Y={BirdCameraFollow.Instance.LookYaw:F0}° P={BirdCameraFollow.Instance.LookPitch:F0}°]";
-        }
+        bool isFirstPerson = BirdCameraFollow.Instance != null && BirdCameraFollow.Instance.IsFirstPersonMode;
+        string cameraStr = isFirstPerson ? " | Cabina" : "";
+        if (controls != null) cameraStr += $"  [{KeyNames.Of(controls.Bindings.KeyFor(PlayerAction.SwitchCamera))}: Cabina]";
 
         line1 = $"SPD: {globalSpeed:F1} m/s ({globalSpeed * 3.6f:F0} km/h)  |  HORIZ: {horizontalSpeed:F1} m/s  |  VERT: {vertSign}{verticalSpeed:F1} m/s";
-        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{vrModeStr}  [F3: VR] [V: SBS] [C: Cabina]";
+        line2 = $"FOV: {fov:F1}°  |  MODO: {flightState}{assistStr}{cameraStr}";
     }
 
     private void InitStyles()
@@ -133,27 +126,11 @@ public class FlightDebugHUD : MonoBehaviour
         if (Event.current.type != EventType.Repaint) return; // solo dibujar, sin pasadas de layout
         if (!showHUD && !alwaysShowFps) return;
         if (bird != null && bird.Pilot != null) return; // en la presentación no se ve
+        if (Time.timeScale == 0f) return; // ni con el juego parado: ahí está el menú o el final de la partida
 
         InitStyles();
 
-        bool isSBS = BirdCameraFollow.Instance != null && BirdCameraFollow.Instance.IsSideBySideVR;
-
-        if (isSBS)
-        {
-            // Ojo izquierdo (mitad izquierda de la pantalla en las gafas VR)
-            DrawHudAt(24f);
-
-            // Ojo derecho (mitad derecha de la pantalla en las gafas VR)
-            DrawHudAt(Screen.width * 0.5f + 24f);
-        }
-        else
-        {
-            DrawHudAt(16f);
-        }
-    }
-
-    private void DrawHudAt(float x)
-    {
+        const float x = 16f;
         float y = 14f;
         DrawShadowedText(x, y, fpsLine);
         y += 18f;

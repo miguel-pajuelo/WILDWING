@@ -9,11 +9,10 @@ namespace Wildwing.Heist
     [RequireComponent(typeof(HeistGame), typeof(HeistTension))]
     public class HeistHud : MonoBehaviour
     {
-        private static readonly Color Panel = new Color(0.05f, 0.07f, 0.1f, 0.72f);
-        private static readonly Color Gold = new Color(1f, 0.82f, 0.3f);
-        private static readonly Color Danger = new Color(1f, 0.25f, 0.2f);
-        private static readonly Color Calm = new Color(0.8f, 0.85f, 0.9f);
         private static readonly Color Shelter = new Color(0.6f, 1f, 0.75f);
+
+        [Tooltip("De aquí salen las teclas que se enseñan al empezar.")]
+        [SerializeField] private PlayerControls controls;
 
         private readonly HudCanvas canvas = new HudCanvas();
         private readonly List<Rect> labels = new List<Rect>(); // las ya colocadas en este fotograma
@@ -30,11 +29,9 @@ namespace Wildwing.Heist
         {
             game = GetComponent<HeistGame>();
             tension = GetComponent<HeistTension>();
-
-            // Se usa la primera letra que tenga el sistema; si no hay ninguna, Unity pone la suya.
-            var titles = new HudCanvas(Font.CreateDynamicFontFromOSFont(new[] { "Bahnschrift", "Avenir Next", "Segoe UI" }, 48));
+            HudCanvas titles = HudCanvas.ForTitles();
             introTitles = new IntroTitles(titles);
-            controlHints = new ControlHints(titles);
+            controlHints = new ControlHints(titles, controls.Bindings);
         }
 
         private void OnEnable()
@@ -91,31 +88,32 @@ namespace Wildwing.Heist
         private void DrawGameOver(GameOverState over)
         {
             Rect box = canvas.Centered(800f, 400f);
-            canvas.Fill(box, Panel);
-            canvas.Text(new Rect(box.x, box.y + 35f, box.width, 80f), over.Won ? "¡HAS GANADO!" : "HAS PERDIDO", 60, over.Won ? Gold : Danger);
+            canvas.Fill(box, HudPalette.Panel);
+            canvas.Text(new Rect(box.x, box.y + 35f, box.width, 80f), over.Won ? "¡HAS GANADO!" : "HAS PERDIDO", 60, over.Won ? HudPalette.Gold : HudPalette.Danger);
             canvas.Text(new Rect(box.x, box.y + 130f, box.width, 50f), over.Reason, 30, Color.white);
             canvas.Text(new Rect(box.x, box.y + 190f, box.width, 50f),
-                  $"Huevos: {game.DeliveredEggs} de {game.Config.EggCount}      Tiempo restante: {Clock(game.TimeLeft)}", 26, Calm);
-            canvas.Text(new Rect(box.x, box.y + 300f, box.width, 60f), "Pulsa ENTER para volver a jugar", 34, Gold);
+                  $"Huevos: {game.DeliveredEggs} de {game.Config.EggCount}      Tiempo restante: {Clock(game.TimeLeft)}", 26, HudPalette.Calm);
+            canvas.Text(new Rect(box.x, box.y + 285f, box.width, 60f), "Pulsa ENTER para volver a jugar", 34, HudPalette.Gold);
+            canvas.Text(new Rect(box.x, box.y + 340f, box.width, 40f), "ESC  menú", 22, HudPalette.Calm, FontStyle.Normal);
         }
 
         private void DrawPlaying()
         {
-            if (hitFlash > 0f) canvas.Fill(new Rect(0f, 0f, canvas.Width, HudCanvas.Height), new Color(0.8f, 0f, 0f, 0.4f * hitFlash));
+            if (hitFlash > 0f) canvas.Cover(new Color(0.8f, 0f, 0f, 0.4f * hitFlash));
 
             var bar = new Rect(canvas.Width * 0.5f - 270f, 16f, 540f, 54f);
-            canvas.Fill(bar, Panel);
-            canvas.Text(new Rect(bar.x, bar.y, 180f, bar.height), $"Huevos {game.DeliveredEggs}/{game.Config.EggCount}", 26, Gold);
-            canvas.Text(new Rect(bar.x + 180f, bar.y, 180f, bar.height), Clock(game.TimeLeft), 30, game.TimeLeft < 60f ? Danger : Color.white);
-            canvas.Text(new Rect(bar.x + 360f, bar.y, 180f, bar.height), $"Vidas {game.Lives}", 26, game.Lives == 1 ? Danger : Color.white);
+            canvas.Fill(bar, HudPalette.Panel);
+            canvas.Text(new Rect(bar.x, bar.y, 180f, bar.height), $"Huevos {game.DeliveredEggs}/{game.Config.EggCount}", 26, HudPalette.Gold);
+            canvas.Text(new Rect(bar.x + 180f, bar.y, 180f, bar.height), Clock(game.TimeLeft), 30, game.TimeLeft < 60f ? HudPalette.Danger : Color.white);
+            canvas.Text(new Rect(bar.x + 360f, bar.y, 180f, bar.height), $"Vidas {game.Lives}", 26, game.Lives == 1 ? HudPalette.Danger : Color.white);
 
             if (game.Rings.IsActive && game.Rings.Chain > 1)
-                canvas.Text(new Rect(canvas.Width * 0.5f - 200f, 74f, 400f, 40f), $"Cadena x{game.Rings.Chain}", 26, Gold);
+                canvas.Text(new Rect(canvas.Width * 0.5f - 200f, 74f, 400f, 40f), $"Cadena x{game.Rings.Chain}", 26, HudPalette.Gold);
 
             labels.Clear();
             float distance = Vector3.Distance(game.Thief.Body.position, game.Objective);
             // Los aros ya se ven: solo se señalan si quedan fuera de la pantalla, para no tapar al pájaro.
-            DrawMarker(game.Objective, $"{game.ObjectiveName}\n{distance:F0} m", Gold, onlyOffScreen: game.Rings.HasNextRing);
+            DrawMarker(game.Objective, $"{game.ObjectiveName}\n{distance:F0} m", HudPalette.Gold, onlyOffScreen: game.Rings.HasNextRing);
             foreach (FalconController falcon in game.Falcons.Falcons) DrawFalconMarker(falcon);
             if (tension.Level > 0f && game.Starlings.TryGetShelter(out Vector3 shelter))
                 DrawMarker(shelter, $"Estorninos\n{Vector3.Distance(game.Thief.Body.position, shelter):F0} m", Shelter);
@@ -123,9 +121,10 @@ namespace Wildwing.Heist
             if (Time.time < messageUntil)
             {
                 var banner = new Rect(canvas.Width * 0.5f - 380f, 150f, 760f, 96f);
-                canvas.Fill(banner, Panel);
+                canvas.Fill(banner, HudPalette.Panel);
                 canvas.Text(banner, message, 30, Color.white);
             }
+            controlHints.Show(); // por si se ha cortado la presentación antes de que salieran
             controlHints.Draw();
         }
 
@@ -136,7 +135,7 @@ namespace Wildwing.Heist
             float distance = Vector3.Distance(game.Thief.Body.position, position);
             if (!falcon.IsHunting && distance > 350f) return;
 
-            Color color = falcon.IsHunting ? falcon.Tactic.Color : Calm;
+            Color color = falcon.IsHunting ? falcon.Tactic.Color : HudPalette.Calm;
             if (falcon.IsStooping && Mathf.Repeat(Time.time * 6f, 1f) < 0.35f) color.a = 0.4f;
             DrawMarker(position, $"{falcon.Tactic.Name}\n{distance:F0} m", color);
         }
@@ -147,7 +146,7 @@ namespace Wildwing.Heist
             if (view == null) return;
             Vector3 local = view.transform.InverseTransformPoint(world);
             Vector3 screen = view.WorldToScreenPoint(world);
-            var point = new Vector2(screen.x / canvas.Scale, HudCanvas.Height - screen.y / canvas.Scale);
+            Vector2 point = canvas.FromScreen(screen);
             var center = new Vector2(canvas.Width * 0.5f, HudCanvas.Height * 0.5f);
 
             var safe = new Rect(125f, 150f, canvas.Width - 250f, HudCanvas.Height - 230f);

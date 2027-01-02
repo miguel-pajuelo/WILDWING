@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace Wildwing.Heist
@@ -11,26 +12,34 @@ namespace Wildwing.Heist
     {
         private const float MaxTime = 30f;
         private const float FadeTime = 0.8f;
-        private const float KeyHeight = 58f;
         private const float KeyGap = 8f;
-        private const float HintWidth = 190f;
+        private const float MinHintWidth = 190f;
+        private const float HintMargin = 12f;
 
+        private static readonly Color Back = new Color(0.04f, 0.06f, 0.09f, 0.55f);
         private static readonly Color Pending = new Color(1f, 1f, 1f, 0.95f);
         private static readonly Color Done = new Color(0.45f, 1f, 0.6f, 0.95f);
 
         private readonly Hint[] hints =
         {
-            new Hint("Girar", input => Mathf.Abs(input.Turn) > 0.5f, "A", "D"),
-            new Hint("Aletear y subir", input => input.Flap, "ESPACIO"),
-            new Hint("Picado", input => input.Dive > 0.5f, "SHIFT"),
-            new Hint("Planear", input => input.Forward > 0.5f, "W"),
-            new Hint("Frenar", input => input.Brake > 0.5f, "S"),
+            new Hint("Girar", input => Mathf.Abs(input.Turn) > 0.5f, PlayerAction.TurnLeft, PlayerAction.TurnRight),
+            new Hint("Aletear y subir", input => input.Flap, PlayerAction.Flap),
+            new Hint("Picado", input => input.Dive > 0.5f, PlayerAction.Dive),
+            new Hint("Planear", input => input.Forward > 0.5f, PlayerAction.Glide),
+            new Hint("Frenar", input => input.Brake > 0.5f, PlayerAction.Brake),
         };
         private readonly HudCanvas canvas;
+        private readonly KeyBindings bindings;
         private float shownAt = float.PositiveInfinity;
         private float hideAt = float.PositiveInfinity;
 
-        public ControlHints(HudCanvas canvas) => this.canvas = canvas;
+        public ControlHints(HudCanvas canvas, KeyBindings bindings)
+        {
+            this.canvas = canvas;
+            this.bindings = bindings;
+            ReadKeys();
+            bindings.Changed += ReadKeys;
+        }
 
         /// <summary>Los enseña. Si ya se han enseñado, no hace nada.</summary>
         public void Show()
@@ -54,54 +63,60 @@ namespace Wildwing.Heist
             if (visibility <= 0f) return;
 
             canvas.Begin();
-            float x = (canvas.Width - HintWidth * hints.Length) * 0.5f;
+            float width = 0f;
+            foreach (Hint hint in hints) width += WidthOf(hint);
+
+            float x = (canvas.Width - width) * 0.5f;
             const float y = HudCanvas.Height - 150f;
-            canvas.Fill(new Rect(x - 16f, y - 16f, HintWidth * hints.Length + 32f, 132f), Fade(new Color(0.04f, 0.06f, 0.09f, 0.55f), visibility), 18f);
+            canvas.Fill(new Rect(x - 16f, y - 16f, width + 32f, 132f), HudPalette.Fade(Back, visibility), 18f);
             foreach (Hint hint in hints)
             {
                 DrawHint(hint, x, y, visibility);
-                x += HintWidth;
+                x += WidthOf(hint);
             }
         }
 
         private void DrawHint(Hint hint, float x, float y, float visibility)
         {
-            Color color = Fade(hint.IsDone ? Done : Pending, visibility);
-            float width = -KeyGap;
-            foreach (string key in hint.Keys) width += KeyWidth(key) + KeyGap;
-
-            float keyX = x + (HintWidth - width) * 0.5f;
+            Color color = hint.IsDone ? Done : Pending;
+            float width = WidthOf(hint);
+            float keyX = x + (width - KeysWidth(hint)) * 0.5f;
             foreach (string key in hint.Keys)
             {
-                var cap = new Rect(keyX, y, KeyWidth(key), KeyHeight);
-                canvas.Fill(cap, Fade(new Color(0.1f, 0.13f, 0.18f, 0.9f), visibility), 10f);
-                canvas.Outline(cap, color, 2.5f, 10f);
-                canvas.Text(cap, key, 24, color);
-                keyX += cap.width + KeyGap;
+                KeyCap.Draw(canvas, keyX, y, key, color, visibility);
+                keyX += KeyCap.WidthOf(key) + KeyGap;
             }
-            canvas.Text(new Rect(x, y + KeyHeight + 4f, HintWidth, 38f), hint.Action, 22, color, FontStyle.Normal);
+            canvas.Text(new Rect(x, y + KeyCap.Height + 4f, width, 38f), hint.Label, 22, HudPalette.Fade(color, visibility), FontStyle.Normal);
         }
 
-        private static float KeyWidth(string key) => key.Length == 1 ? KeyHeight : 34f + 17f * key.Length;
+        private static float WidthOf(Hint hint) => Mathf.Max(MinHintWidth, KeysWidth(hint) + HintMargin * 2f);
 
-        private static Color Fade(Color color, float visibility)
+        private static float KeysWidth(Hint hint)
         {
-            color.a *= Mathf.Clamp01(visibility);
-            return color;
+            float width = -KeyGap;
+            foreach (string key in hint.Keys) width += KeyCap.WidthOf(key) + KeyGap;
+            return width;
+        }
+
+        private void ReadKeys()
+        {
+            foreach (Hint hint in hints)
+                hint.Keys = hint.Actions.Select(action => KeyNames.Of(bindings.KeyFor(action))).ToArray();
         }
 
         private sealed class Hint
         {
-            public Hint(string action, Func<BirdInput, bool> isUsedIn, params string[] keys)
+            public Hint(string label, Func<BirdInput, bool> isUsedIn, params PlayerAction[] actions)
             {
-                Action = action;
+                Label = label;
                 IsUsedIn = isUsedIn;
-                Keys = keys;
+                Actions = actions;
             }
 
-            public string Action { get; }
+            public string Label { get; }
             public Func<BirdInput, bool> IsUsedIn { get; }
-            public string[] Keys { get; }
+            public PlayerAction[] Actions { get; }
+            public string[] Keys { get; set; }
             public bool IsDone { get; set; }
         }
     }
