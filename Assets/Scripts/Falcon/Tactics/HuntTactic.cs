@@ -17,6 +17,8 @@ namespace Wildwing.Falcon
 
         /// <summary>Nombre para la interfaz.</summary>
         public abstract string Name { get; }
+        /// <summary>Cómo caza, en una frase para el jugador.</summary>
+        public abstract string Summary { get; }
         public abstract Color Color { get; }
 
         /// <summary>Velocidad de persecución respecto a la de la etapa.</summary>

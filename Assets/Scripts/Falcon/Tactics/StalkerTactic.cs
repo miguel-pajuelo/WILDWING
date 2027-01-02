@@ -20,6 +20,7 @@ namespace Wildwing.Falcon
         public StalkerTactic(FalconController falcon) : base(falcon) { }
 
         public override string Name => "Acosador";
+        public override string Summary => "Se pone a tu lado y se va arrimando hasta que ataca";
         public override Color Color => new Color(1f, 0.65f, 0.15f);
         public override float AttackSpeedFactor => 1.1f;
         public override float ChaseAgility => 2.2f; // imita los giros del jugador

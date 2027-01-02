@@ -13,6 +13,7 @@ namespace Wildwing.Falcon
         public InterceptorTactic(FalconController falcon) : base(falcon) { }
 
         public override string Name => "Interceptor";
+        public override string Summary => "Mira por dónde vas y te corta el paso";
         public override Color Color => new Color(1f, 0.5f, 0.85f);
         public override float SpeedFactor => 1.1f;
 

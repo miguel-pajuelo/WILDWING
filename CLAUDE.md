@@ -59,7 +59,8 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
   la misma `StateMachine` (`Falcon/States`).
 - Presentación (`IntroState` + `Heist/Intro`): se rueda en vivo con la propia partida, no es un vídeo. Cada plano es un `IntroShot`;
   `CinematicCamera` mueve la cámara después de `BirdCameraFollow` y la devuelve sin cortes, y `AutoPilot` maneja el pájaro con los mandos
-  normales (`BirdController.Pilot`). Los nidos cambian de sitio: comprueba cualquier plano nuevo en varias montañas. El usuario no quiere
+  normales (`BirdController.Pilot`). Los nidos cambian de sitio: comprueba cualquier plano nuevo en varias montañas.
+  Solo hay estorninos en los planos con `HasStarlings`: la cámara nunca debe meterse en una bandada. El usuario no quiere
   pantallas de instrucciones: los controles se enseñan volando (`ControlHints`), y las frases han de sonar naturales.
 - Pausa (`Heist/Menu`): `GamePause` desactiva los componentes de su lista `stopped`; si un componente nuevo lee teclas o ratón,
   añádelo ahí. Las teclas salen siempre de `KeyBindings`: no leas teclas fijas ni las escribas en los textos.

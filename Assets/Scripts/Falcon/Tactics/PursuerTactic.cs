@@ -11,6 +11,7 @@ namespace Wildwing.Falcon
         public PursuerTactic(FalconController falcon) : base(falcon) { }
 
         public override string Name => "Perseguidor";
+        public override string Summary => "Va siempre detrás de ti, esperando a tenerte a tiro";
         public override Color Color => new Color(1f, 0.3f, 0.25f);
 
         public override float RecoverFactor => 1.4f; // siempre está cerca: descansa más para dejar sitio a los otros

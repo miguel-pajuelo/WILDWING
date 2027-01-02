@@ -74,6 +74,25 @@ namespace Wildwing.Starlings
             for (int i = 0; i < flockCount; i++) flocks.Add(new StarlingFlock(terrain, PickStart()));
         }
 
+        /// <summary>Trae una bandada, ya formada, a ese sitio.</summary>
+        public void Gather(Vector3 position)
+        {
+            EndCover();
+            flocks.Remove(Nearest(out _));
+            visible = new StarlingFlock(terrain, position);
+            flocks.Add(visible);
+            visibility = 1f;
+            birds.MoveTo(visible);
+        }
+
+        /// <summary>Centro de la bandada que se ve: ahí siempre hay pájaros.</summary>
+        public Vector3 Heart => birds.Heart;
+
+        /// <summary>Metros que hay, en esa dirección, entre el último pájaro de la bandada que se ve y un punto. Negativo: está más adentro.</summary>
+        public float GapBehind(Vector3 point, Vector3 direction) => Vector3.Dot(point, direction) - birds.ReachTowards(direction);
+
+        private void OnDisable() => birds?.Finish();
+
         private void OnDestroy() => birds?.Dispose();
 
         private void Update()
@@ -130,7 +149,7 @@ namespace Wildwing.Starlings
 
         private float DistanceTo(StarlingFlock flock) => Vector3.Distance(flock.Position, guest.position);
 
-        /// <summary>De varios puntos al azar, el más alejado de las demás bandadas: así quedan repartidas.</summary>
+        /// <summary>De varios puntos al azar, el más alejado del jugador y de las demás bandadas: así quedan repartidas.</summary>
         private Vector3 PickStart()
         {
             Vector3 best = Vector3.zero;
@@ -138,7 +157,7 @@ namespace Wildwing.Starlings
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 Vector3 point = terrain.RandomPoint(180f, 60f);
-                float space = float.MaxValue;
+                float space = Vector3.Distance(point, guest.position);
                 foreach (StarlingFlock flock in flocks) space = Mathf.Min(space, Vector3.Distance(point, flock.Position));
                 if (space <= bestSpace) continue;
                 best = point;

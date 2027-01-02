@@ -1,4 +1,5 @@
 using UnityEngine;
+using Wildwing.Falcon;
 
 namespace Wildwing.Heist
 {
@@ -20,6 +21,10 @@ namespace Wildwing.Heist
         public string[] Captions { get; }
         /// <summary>¿Lleva el nombre del juego en grande?</summary>
         public virtual bool HasTitle => false;
+        /// <summary>Halcón al que presenta. Nulo si no presenta a ninguno.</summary>
+        public virtual HuntTactic Introduces => null;
+        /// <summary>¿Salen bandadas de estorninos? En los demás planos no hay ninguna, para que la cámara no se meta en medio.</summary>
+        public virtual bool HasStarlings => false;
 
         /// <summary>Se llama con la pantalla en negro, justo antes de verse.</summary>
         public virtual void Begin() { }
@@ -100,16 +105,20 @@ namespace Wildwing.Heist
         }
     }
 
-    /// <summary>Los cuatro halcones alrededor de su nido, desde muy cerca de uno de ellos.</summary>
+    /// <summary>Presenta a un halcón: su nombre, cómo caza y él, volando de cerca.</summary>
     public sealed class FalconShot : ChaseShot
     {
-        public FalconShot(HeistGame game, float duration, params string[] captions)
-            : base(game, duration, new Orbit(12f, 6.5f, 0.6f), new Orbit(75f, 5f, 0.9f), captions) { }
+        private readonly FalconController falcon;
+
+        public FalconShot(HeistGame game, float duration, FalconController falcon, Orbit from, Orbit to)
+            : base(game, duration, from, to, falcon.Tactic.Summary) => this.falcon = falcon;
+
+        public override HuntTactic Introduces => falcon.Tactic;
 
         public override void Begin()
         {
             Game.Falcons.ResetToNest(Game.Stage);
-            Follow(Game.Falcons.Leader.transform);
+            Follow(falcon.transform);
         }
     }
 
@@ -139,6 +148,8 @@ namespace Wildwing.Heist
 
         public DepartureShot(HeistGame game, float duration, params string[] captions)
             : base(game, duration, new Orbit(180f, 5.7f, 2f), new Orbit(180f, 5.7f, 2f), captions) { }
+
+        public override bool HasStarlings => true; // ya es la partida: están por el mapa, lejos de aquí
 
         private Vector3 Nest => Game.HomePosition;
 

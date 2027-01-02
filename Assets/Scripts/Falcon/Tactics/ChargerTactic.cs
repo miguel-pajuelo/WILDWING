@@ -18,6 +18,7 @@ namespace Wildwing.Falcon
         public ChargerTactic(FalconController falcon) : base(falcon) { }
 
         public override string Name => "Embestidor";
+        public override string Summary => "Te adelanta, da la vuelta y viene a por ti de frente";
         public override Color Color => new Color(0.35f, 0.85f, 1f);
         public override float SpeedFactor => hasTurned ? 0.9f : 1.55f; // corre para adelantar; al encararse, frena
         public override float AttackSpeedFactor => 0.9f; // no viene más deprisa para que dé tiempo a verlo venir

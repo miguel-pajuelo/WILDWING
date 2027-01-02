@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using UnityEngine;
+using Wildwing.Falcon;
 
 namespace Wildwing.Heist
 {
     /// <summary>
-    /// Presentación, rodada con la propia partida: los huevos, los halcones, un robo y la salida desde el nido.
+    /// Presentación, rodada con la propia partida: los huevos, los halcones uno a uno, un robo, cómo esconderse
+    /// entre los estorninos y la salida desde el nido.
     /// El último plano acaba en la cámara del juego y ahí empieza la partida. Enter la salta hasta ese plano.
     /// </summary>
     public sealed class IntroState : HeistState
@@ -11,7 +14,7 @@ namespace Wildwing.Heist
         private const float FadeTime = 0.45f;
         private const float HandOverTime = 1f;
 
-        private readonly IntroShot[] shots;
+        private readonly List<IntroShot> shots = new List<IntroShot>();
         private int current;
         private int next = -1; // plano al que va mientras se oscurece la pantalla
 
@@ -20,14 +23,13 @@ namespace Wildwing.Heist
             Vector3 nest = game.FalconNestPosition;
             Vector3 toHome = game.HomePosition - nest;
             float home = Mathf.Atan2(toHome.x, toHome.z) * Mathf.Rad2Deg;
-            shots = new IntroShot[]
-            {
-                OpenView(nest, home),
-                new OrbitShot(game, 5f, nest, new Orbit(home + 60f, 38f, 16f), new Orbit(home + 150f, 9f, 5f), false, "Esos huevos tienen que acabar en tu nido"),
-                new FalconShot(game, 5f, "El problema son ellos"),
-                new RobberyShot(game, 9f, "Pasa por encima del nido y coge uno", "Coge los aros, que ellos corren más que tú"),
-                new DepartureShot(game, 5.5f, "Este es tu nido, de momento vacío"),
-            };
+            shots.Add(OpenView(nest, home));
+            shots.Add(new OrbitShot(game, 6f, nest, new Orbit(home + 60f, 38f, 16f), new Orbit(home + 150f, 9f, 5f), false,
+                "Esos huevos tienen que acabar en tu nido", "El problema son los halcones que los vigilan"));
+            AddFalcons();
+            shots.Add(new RobberyShot(game, 9f, "Pasa por encima del nido y coge uno", "Los aros te dan un impulso de velocidad"));
+            shots.Add(new StarlingShot(game, 8f, "Si no te los quitas de encima, métete entre los estorninos", "Dentro te empujan y los halcones no te ven"));
+            shots.Add(new DepartureShot(game, 5.5f, "Este es tu nido, de momento vacío"));
         }
 
         public IntroShot Shot => shots[current];
@@ -35,7 +37,7 @@ namespace Wildwing.Heist
         /// <summary>0 = se ve; 1 = pantalla en negro.</summary>
         public float Darkness { get; private set; } = 1f;
         /// <summary>El plano que acaba detrás del pájaro: es el momento de enseñar los controles.</summary>
-        public bool IsLastShot => current == shots.Length - 1;
+        public bool IsLastShot => current == shots.Count - 1;
 
         public override void Enter()
         {
@@ -54,6 +56,7 @@ namespace Wildwing.Heist
         public override void Exit()
         {
             if (!IsLastShot) Game.PrepareMatch(); // la han cortado a medias: no queda nada del ensayo
+            Game.Starlings.enabled = true;
             Game.Pilot.Release();
             Game.Cinematic.Release(HandOverTime);
         }
@@ -68,11 +71,27 @@ namespace Wildwing.Heist
                 return;
             }
 
-            if (IsEnterPressed) next = shots.Length - 1;
+            if (IsEnterPressed) next = shots.Count - 1;
             else if (next < 0 && ShotTime >= Shot.Duration - FadeTime) next = current + 1;
 
             Darkness = Mathf.MoveTowards(Darkness, next < 0 ? 0f : 1f, step);
             if (next >= 0 && Darkness >= 1f) Show(next);
+        }
+
+        /// <summary>Un plano para cada halcón. La cámara hace con cada uno lo que él hará con el jugador.</summary>
+        private void AddFalcons()
+        {
+            const float duration = 3.6f;
+            var moves = new[]
+            {
+                (from: new Orbit(6f, 9f, 0.5f), to: new Orbit(24f, 6f, 0.8f)),      // viene detrás
+                (from: new Orbit(125f, 8f, 1.6f), to: new Orbit(40f, 6f, 0.8f)),    // se cruza por delante
+                (from: new Orbit(-3f, 34f, 1.5f), to: new Orbit(-9f, 5.5f, 0.6f)),  // de frente, cada vez más cerca
+                (from: new Orbit(-95f, 13f, 0.8f), to: new Orbit(-70f, 5f, 0.5f)),  // se arrima por el lado
+            };
+            IReadOnlyList<FalconController> falcons = Game.Falcons.Falcons;
+            for (int i = 0; i < falcons.Count; i++)
+                shots.Add(new FalconShot(Game, duration, falcons[i], moves[i % moves.Length].from, moves[i % moves.Length].to));
         }
 
         /// <summary>Vista lejana del nido, desde el lado del jugador o el más parecido en el que no la tape ninguna montaña.</summary>
@@ -97,6 +116,7 @@ namespace Wildwing.Heist
         {
             current = index;
             next = -1;
+            Game.Starlings.enabled = Shot.HasStarlings;
             Shot.Begin();
             Game.Cinematic.Show(Shot);
         }

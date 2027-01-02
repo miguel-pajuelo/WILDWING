@@ -146,6 +146,15 @@ namespace Wildwing.Starlings
                 Graphics.RenderMeshInstanced(parameters, mesh, 0, matrices, Mathf.Min(maxPerDraw, matrices.Length - start), start);
         }
 
+        /// <summary>Hasta dónde llega en esa dirección el pájaro que está más lejos.</summary>
+        public float ReachTowards(Vector3 direction)
+        {
+            float3 axis = direction;
+            float reach = float.MinValue;
+            for (int i = 0; i < positions.Length; i++) reach = math.max(reach, math.dot(positions[i], axis));
+            return reach;
+        }
+
         /// <summary>Cuántos pájaros hay alrededor de un punto.</summary>
         public int CountNear(Vector3 point, float radius)
         {

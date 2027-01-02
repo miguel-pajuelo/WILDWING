@@ -6,7 +6,7 @@ Juego de vuelo y persecución en 3D desarrollado en **Unity 6 (URP, C#)**: eres 
 
 ## Cómo jugar
 
-Abre el proyecto con **Unity 6 (`6000.6.8f1`)**, carga [`Assets/Scenes/Wildwing.unity`](Assets/Scenes/Wildwing.unity) y pulsa **Play**. Una presentación de medio minuto enseña de qué va el juego y acaba detrás de tu pájaro, ya volando; `Enter` la salta. Los controles básicos salen abajo y se marcan al usarlos.
+Abre el proyecto con **Unity 6 (`6000.6.8f1`)**, carga [`Assets/Scenes/Wildwing.unity`](Assets/Scenes/Wildwing.unity) y pulsa **Play**. Una presentación de unos 50 segundos enseña de qué va el juego y acaba detrás de tu pájaro, ya volando; `Enter` la salta. Los controles básicos salen abajo y se marcan al usarlos.
 
 1. **Sube** al nido de los halcones (columna de luz naranja). Se turnan para vigilarlo y los demás rondan cerca; en el relevo se queda solo unos segundos, y el marcador lo avisa. Si te ven sin huevo, tardan un poco en atacar: entra deprisa.
 2. **Coge un huevo** pasando por encima. Pesa: vuelas algo peor.
