@@ -44,18 +44,20 @@ WILDWING/
 │   ├── Scenes/Wildwing.unity                  # Escena principal de vuelo
 │   ├── Resources/WildwingFX/                  # Configuración de la vegetación y los ríos
 │   └── Scripts/
-│       ├── Bird/                              # Física de vuelo (BirdController), animaciones, HUD y partículas
-│       │   └── Input/                         # Entrada del jugador (teclado y ratón)
-│       ├── Camera/                            # Seguimiento del pájaro, cabina y modo VR
-│       ├── Environment/                       # Ríos y vegetación procedural, nido (BirdNest) y límites
+│       ├── Bird/                              # El pájaro (BirdController), HUD y partículas
+│       │   ├── Flight/                        # Física de vuelo: velocidad, postura, aleteo, subida y gravedad
+│       │   ├── Visuals/                       # Animación del cuerpo y las alas
+│       │   └── Input/                         # Entrada del jugador (teclado y ratón) y teclas configurables
+│       ├── Camera/                            # Seguimiento del pájaro y vista en cabina
+│       ├── Environment/                       # Ríos (Water) y vegetación (Vegetation) procedurales, nido (BirdNest) y borde del mapa (Boundary)
 │       ├── Core/                              # Máquina de estados y consultas al terreno
-│       ├── Heist/                             # Partida: reglas, fases (State), marcador, interfaz (Hud) y presentación (Intro)
+│       ├── Heist/                             # Partida: reglas, fases (State), marcador, interfaz (Hud), presentación (Intro) y menú de pausa (Menu)
 │       ├── Falcon/                            # IA de los halcones: percepción, estados (States), tácticas de caza (Tactics), bandada y vuelo
 │       ├── Starlings/                         # Bandadas de estorninos (boids) que esconden al jugador
 │       ├── Escape/                            # Rutas de huida procedurales y su ajuste contra el perseguidor
 │       ├── Rings/                             # Aros y audio
 │       └── Editor/                            # Herramientas de editor para el nido
-├── Packages/                                  # Dependencias de Unity (URP, Input System, OpenXR)
+├── Packages/                                  # Dependencias de Unity (URP, Input System)
 ├── ProjectSettings/                           # Configuración del proyecto Unity
 └── vision/                                    # Módulo de visión por ordenador (Python), ya entregado e independiente del juego
 ```
@@ -66,22 +68,23 @@ El módulo de `vision/` fue un trabajo de otra asignatura y **ya no está conect
 
 ## Controles
 
+Las teclas de vuelo y de cámara se pueden cambiar en el menú de pausa; estas son las de serie.
+
 | Tecla | Acción |
 | :--- | :--- |
+| **`Esc`** | Menú de pausa: cambiar los controles, reiniciar la ronda, empezar de cero o salir |
 | **`Enter`** | Saltar la presentación / volver a jugar |
 | **`Espacio`** / **Clic izq.** | Dar un aletazo |
 | **`W` / `↑`** | Planear |
 | **`S` / `↓`** | Freno aerodinámico (*air-brake*) |
 | **`A` / `D`** o **`←` / `→`** | Girar izquierda / derecha |
-| **`Shift`** | Picado |
+| **`Mayús`** | Picado |
 | **`C`** | Alternar vista en 3ª persona y cámara en cabina (1ª persona) |
 | **`R`** | Recentrar la vista |
 | **Clic der.** + ratón / **Rueda** | Mirar alrededor / acercar o alejar la cámara |
 | **`F1`** / **`H`** | Mostrar u ocultar el HUD de telemetría |
 | **`F2`** | Mostrar u ocultar la vegetación (para comparar FPS) |
-| **`F3`** | Detectar un visor VR conectado |
 | **`F4`** | Regenerar la vegetación tras cambiar su configuración |
-| **`V`** | Pantalla dividida para gafas VR de móvil |
 
 ---
 

@@ -25,12 +25,12 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
 - `README.md`: visión general, flujo del juego y controles. Léelo primero.
 - `Assets/Scenes/Wildwing.unity`: escena principal.
 - `Assets/Resources/WildwingFX/`: configuración de vegetación (`VegetationConfig`) y ríos (`RiverConfig`).
-- `Assets/Scripts/`: código propio (`Bird`, `Bird/Input`, `Camera`, `Core`, `Environment`, `Escape`, `Falcon`, `Heist`, `Rings`, `Starlings`,
+- `Assets/Scripts/`: código propio (`Bird` con `Flight`, `Input` y `Visuals`, `Camera`, `Core`, `Environment`, `Escape`, `Falcon`, `Heist`, `Rings`, `Starlings`,
   `Rendering`, `Editor`).
 - `Assets/Settings/HeistConfig.asset`: reglas de la partida y dificultad por huevo.
 - `Assets/ZNS3D` y `Assets/Zacxophone`: paquetes de terceros.
-- `Docs/`: diagramas UML. `WildwingUML` está desfasado: incluye la parte de visión, `WaterBody` y `RingTargetArrow`, que ya
-  no existen en el código. `WildwingUML_simplificado` es una versión más limpia, sin la parte de visión.
+- `Docs/`: diagramas UML, hechos con draw.io. `WildwingUML` es el actual: una sola hoja, sencilla a propósito (no la compliques).
+  `WildwingUML_simplificado` es el de la entrega 1. `WildwingUML.cd` (Visual Studio) está desfasado.
 - `vision/`: módulo de visión entregado (archivado, no tocar).
 
 ## Ejecutar y probar
@@ -46,7 +46,9 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
   `Assets/robin-nest-free-download`. La escena usa dos: el del halcón y el del jugador.
 - **Archivos `.meta`:** mueve, copia o borra cada asset junto con su `.meta`; si cambia el GUID, se rompen las referencias.
 - **Materiales de los aros** (`Assets/Art/Rings/Materials`): deben conservar la palabra clave `_EMISSION`.
-- **Vegetación:** los árboles no son GameObjects; los genera y dibuja `VegetationSystem` con GPU instancing. Los materiales
+- **Vegetación:** los árboles no son GameObjects; los coordina `VegetationSystem`: `Models` lee los prefabs, `Planting`
+  decide dónde crecen, `Rendering` los dibuja con GPU instancing e `Impostors` hace los lejanos. No cambies el orden de los números
+  aleatorios en `VegetationPlanter`/`PlantSower`: cambiaría todo el bosque. Los materiales
   de árboles, arbustos y hierba deben conservar "Enable GPU Instancing" (sin él, la build puede descartar esas variantes de shader) y los FBX de
   `Oak_Tree`, `Pine_Tree`, `Plane_Tree` y `Shrub`, "Generate Mesh LODs" (de ahí salen sus niveles de detalle).
 - **Git LFS:** el repositorio lo usa para archivos binarios.
@@ -59,6 +61,9 @@ Responde en español. Autores: Miguel Pajuelo y Jorge Ois; ambos suben cambios a
   `CinematicCamera` mueve la cámara después de `BirdCameraFollow` y la devuelve sin cortes, y `AutoPilot` maneja el pájaro con los mandos
   normales (`BirdController.Pilot`). Los nidos cambian de sitio: comprueba cualquier plano nuevo en varias montañas. El usuario no quiere
   pantallas de instrucciones: los controles se enseñan volando (`ControlHints`), y las frases han de sonar naturales.
+- Pausa (`Heist/Menu`): `GamePause` desactiva los componentes de su lista `stopped`; si un componente nuevo lee teclas o ratón,
+  añádelo ahí. Las teclas salen siempre de `KeyBindings`: no leas teclas fijas ni las escribas en los textos.
+- Cámara: `BirdCameraFollow` solo coordina; cada efecto (zoom, rumbo, altura, colisión, mirada, FOV) tiene su clase en `Camera/`.
 - `FalconFlock` crea los halcones y los coordina (turnos de vigilancia, turnos de ataque, avisos entre ellos). `HeistGame` habla
   con la bandada, nunca con un halcón suelto. Para probar con menos halcones basta con quitar elementos de su lista `styles`.
 - Todos los halcones comparten estados, visión y vuelo; solo cambia su `HuntTactic` (`Falcon/Tactics`, patrón Strategy). Un
