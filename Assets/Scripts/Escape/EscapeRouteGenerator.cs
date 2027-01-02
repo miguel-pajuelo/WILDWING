@@ -15,7 +15,7 @@ namespace Wildwing.Escape
     /// </summary>
     public sealed class EscapeRouteGenerator
     {
-        private const float PlayerTurnRate = 90f; // grados/s, el giro de BirdController
+        private const float PlayerTurnRate = 90f; // grados/s, el giro de BirdPosture
 
         private readonly TerrainProbe terrain;
         private readonly EscapeRouteSettings settings;

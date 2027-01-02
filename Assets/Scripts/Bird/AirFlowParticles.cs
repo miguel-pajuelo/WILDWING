@@ -31,9 +31,6 @@ public class AirFlowParticles : MonoBehaviour
 
     private ParticleSystem ps;
     private ParticleSystemRenderer psRenderer;
-    private ParticleSystem.MainModule psMain;
-    private ParticleSystem.EmissionModule psEmission;
-    private ParticleSystem.ShapeModule psShape;
     private Material particleMat;
     private Texture2D streakTex;
 
@@ -61,7 +58,7 @@ public class AirFlowParticles : MonoBehaviour
             psRenderer.sharedMaterial = particleMat;
         }
 
-        psMain = ps.main;
+        ParticleSystem.MainModule psMain = ps.main;
         psMain.loop = true;
         psMain.playOnAwake = true;
         psMain.simulationSpace = ParticleSystemSimulationSpace.Local;
@@ -71,11 +68,11 @@ public class AirFlowParticles : MonoBehaviour
         psMain.startColor = windColor;
         psMain.maxParticles = 60;
 
-        psEmission = ps.emission;
+        ParticleSystem.EmissionModule psEmission = ps.emission;
         psEmission.rateOverTime = minEmission;
 
         // Caja de emisión reducida alrededor del campo de visión
-        psShape = ps.shape;
+        ParticleSystem.ShapeModule psShape = ps.shape;
         psShape.shapeType = ParticleSystemShapeType.Box;
         psShape.scale = new Vector3(6f, 4f, 8f);
         psShape.position = new Vector3(0f, 0f, 5f);
@@ -123,45 +120,22 @@ public class AirFlowParticles : MonoBehaviour
     {
         if (bird == null) return;
 
-        // Si Unity recompila scripts durante Play, restaura la referencia 'ps' pero NO los módulos (son structs no
-        // serializables) y Awake no se vuelve a llamar. Pedir los módulos cada frame (es gratis) evita la excepción.
-        if (!RecoverParticleSystem()) return;
-
         float speedRatio = bird.NormalizedSpeed; // 0..1
-        float currentSpeed = bird.Speed;
+        Color color = windColor;
+        color.a = Mathf.Lerp(0.08f, 0.35f, speedRatio);
 
-        // Grosor fino y sutil
-        float currentThickness = Mathf.Lerp(minThickness, maxThickness, speedRatio);
-        psMain.startSize = currentThickness;
+        ParticleSystem.MainModule psMain = ps.main;
+        psMain.startSize = Mathf.Lerp(minThickness, maxThickness, speedRatio);
+        psMain.startSpeed = Mathf.Max(20f, bird.Speed * 1.3f);
+        psMain.startColor = color;
 
-        // Estiramiento longitudinal moderado
+        ParticleSystem.EmissionModule psEmission = ps.emission;
+        psEmission.rateOverTime = Mathf.Lerp(minEmission, maxEmission, speedRatio);
         psRenderer.lengthScale = Mathf.Lerp(minLengthScale, maxLengthScale, speedRatio);
 
-        // Velocidad de paso
-        psMain.startSpeed = Mathf.Max(20f, currentSpeed * 1.3f);
-
-        // Número de líneas (pocas y limpias)
-        psEmission.rateOverTime = Mathf.Lerp(minEmission, maxEmission, speedRatio);
-
-        // Alpha sutil y translúcido
-        Color currentColor = windColor;
-        currentColor.a = Mathf.Lerp(0.08f, 0.35f, speedRatio);
-        psMain.startColor = currentColor;
-
-        Transform camTransform = Camera.main != null ? Camera.main.transform : bird.transform;
-        transform.position = camTransform.position;
-        transform.rotation = camTransform.rotation;
-    }
-
-    private bool RecoverParticleSystem()
-    {
-        if (ps == null) ps = GetComponent<ParticleSystem>();
-        if (ps == null) return false;
-        if (psRenderer == null) psRenderer = GetComponent<ParticleSystemRenderer>();
-        psMain = ps.main;
-        psEmission = ps.emission;
-        psShape = ps.shape;
-        return psRenderer != null;
+        Camera view = Camera.main;
+        Transform eye = view != null ? view.transform : bird.transform;
+        transform.SetPositionAndRotation(eye.position, eye.rotation);
     }
 
     private void OnDestroy()

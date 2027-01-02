@@ -2,161 +2,105 @@ using UnityEngine;
 
 namespace Wildwing.Rings
 {
-    /// <summary>
-    /// Generador procedural de geometrías para los aros de vuelo (Torus 3D y disco interior de energía).
-    /// Genera mallas suaves con normales perfectas y UVs para URP.
-    /// </summary>
+    /// <summary>Mallas de los aros: el tubo y el disco interior, en el plano XY. Todos los aros del mismo tamaño comparten la misma.</summary>
     public static class FlightRingMeshBuilder
     {
-        private static Mesh cachedTorusMesh;
-        private static float cachedTorusRadius = -1f;
-        private static float cachedTorusTube = -1f;
+        private const int RadialSegments = 36;
+        private const int TubularSegments = 16;
+        private const int DiscSegments = 32;
 
-        private static Mesh cachedInnerDiscMesh;
-        private static float cachedInnerRadius = -1f;
+        private static Mesh torus;
+        private static Vector2 torusSize;
+        private static Mesh disc;
+        private static float discRadius;
 
-        /// <summary>
-        /// Obtiene o genera una malla toroidal 3D con orientación frontal hacia +Z.
-        /// Modelo a 10m de radio (diámetro 20m) y tubo 0.6m.
-        /// </summary>
-        public static Mesh GetOrCreateTorusMesh(float ringRadius = 10.0f, float tubeRadius = 0.6f, int radialSegments = 36, int tubularSegments = 16)
+        public static Mesh GetTorus(float ringRadius, float tubeRadius)
         {
-            if (cachedTorusMesh != null && Mathf.Approximately(cachedTorusRadius, ringRadius) && Mathf.Approximately(cachedTorusTube, tubeRadius))
-            {
-                return cachedTorusMesh;
-            }
-
-            cachedTorusRadius = ringRadius;
-            cachedTorusTube = tubeRadius;
-            cachedTorusMesh = BuildTorusMesh(ringRadius, tubeRadius, radialSegments, tubularSegments);
-            return cachedTorusMesh;
+            var size = new Vector2(ringRadius, tubeRadius);
+            if (torus != null && torusSize == size) return torus;
+            torusSize = size;
+            return torus = BuildTorus(ringRadius, tubeRadius);
         }
 
-        /// <summary>
-        /// Genera una malla toroidal 3D centrada en (0,0,0) en el plano XY, con la abertura orientada hacia +Z.
-        /// </summary>
-        public static Mesh BuildTorusMesh(float ringRadius = 10.0f, float tubeRadius = 0.6f, int radialSegments = 36, int tubularSegments = 16)
+        public static Mesh GetDisc(float radius)
         {
-            Mesh mesh = new Mesh { name = "FlightRing_Torus" };
+            if (disc != null && Mathf.Approximately(discRadius, radius)) return disc;
+            discRadius = radius;
+            return disc = BuildDisc(radius);
+        }
 
-            int vertCount = (radialSegments + 1) * (tubularSegments + 1);
-            Vector3[] vertices = new Vector3[vertCount];
-            Vector3[] normals = new Vector3[vertCount];
-            Vector2[] uvs = new Vector2[vertCount];
-            int[] triangles = new int[radialSegments * tubularSegments * 6];
+        private static Mesh BuildTorus(float ringRadius, float tubeRadius)
+        {
+            int vertexCount = (RadialSegments + 1) * (TubularSegments + 1);
+            var vertices = new Vector3[vertexCount];
+            var normals = new Vector3[vertexCount];
+            var uvs = new Vector2[vertexCount];
+            var triangles = new int[RadialSegments * TubularSegments * 6];
 
-            int vIdx = 0;
-            for (int i = 0; i <= radialSegments; i++)
+            int vertex = 0;
+            for (int i = 0; i <= RadialSegments; i++)
             {
-                float u = (float)i / radialSegments * Mathf.PI * 2f;
-                float cosU = Mathf.Cos(u);
-                float sinU = Mathf.Sin(u);
-
-                // Centro del tubo en el ángulo u (plano XY)
-                Vector3 center = new Vector3(cosU * ringRadius, sinU * ringRadius, 0f);
-                // Vector radial desde el centro del aro hacia afuera
-                Vector3 radialDir = new Vector3(cosU, sinU, 0f);
-                // Normal del plano del aro (+Z)
-                Vector3 normalZ = Vector3.forward;
-
-                for (int j = 0; j <= tubularSegments; j++)
+                float u = (float)i / RadialSegments * Mathf.PI * 2f;
+                var outwards = new Vector3(Mathf.Cos(u), Mathf.Sin(u), 0f);
+                Vector3 tubeCenter = outwards * ringRadius;
+                for (int j = 0; j <= TubularSegments; j++, vertex++)
                 {
-                    float v = (float)j / tubularSegments * Mathf.PI * 2f;
-                    float cosV = Mathf.Cos(v);
-                    float sinV = Mathf.Sin(v);
-
-                    Vector3 normal = cosV * radialDir + sinV * normalZ;
-                    Vector3 pos = center + normal * tubeRadius;
-
-                    vertices[vIdx] = pos;
-                    normals[vIdx] = normal;
-                    uvs[vIdx] = new Vector2((float)i / radialSegments * 4f, (float)j / tubularSegments);
-                    vIdx++;
+                    float v = (float)j / TubularSegments * Mathf.PI * 2f;
+                    Vector3 normal = Mathf.Cos(v) * outwards + Mathf.Sin(v) * Vector3.forward;
+                    vertices[vertex] = tubeCenter + normal * tubeRadius;
+                    normals[vertex] = normal;
+                    uvs[vertex] = new Vector2((float)i / RadialSegments * 4f, (float)j / TubularSegments);
                 }
             }
 
-            int tIdx = 0;
-            for (int i = 0; i < radialSegments; i++)
+            int index = 0;
+            for (int i = 0; i < RadialSegments; i++)
             {
-                for (int j = 0; j < tubularSegments; j++)
+                for (int j = 0; j < TubularSegments; j++)
                 {
-                    int current = i * (tubularSegments + 1) + j;
-                    int next = (i + 1) * (tubularSegments + 1) + j;
-
-                    triangles[tIdx++] = current;
-                    triangles[tIdx++] = next;
-                    triangles[tIdx++] = next + 1;
-
-                    triangles[tIdx++] = current;
-                    triangles[tIdx++] = next + 1;
-                    triangles[tIdx++] = current + 1;
+                    int current = i * (TubularSegments + 1) + j;
+                    int next = current + TubularSegments + 1;
+                    triangles[index++] = current;
+                    triangles[index++] = next;
+                    triangles[index++] = next + 1;
+                    triangles[index++] = current;
+                    triangles[index++] = next + 1;
+                    triangles[index++] = current + 1;
                 }
             }
 
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.triangles = triangles;
+            var mesh = new Mesh { name = "FlightRing_Torus", vertices = vertices, normals = normals, uv = uvs, triangles = triangles };
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        /// <summary>
-        /// Disco circular semi-transparente para el interior del aro (campo de energía).
-        /// Radio por defecto 9.5m para aro de 10m.
-        /// </summary>
-        public static Mesh GetOrCreateInnerDiscMesh(float radius = 9.5f, int segments = 32)
+        /// <summary>Se ve por las dos caras.</summary>
+        private static Mesh BuildDisc(float radius)
         {
-            if (cachedInnerDiscMesh != null && Mathf.Approximately(cachedInnerRadius, radius))
-            {
-                return cachedInnerDiscMesh;
-            }
+            var vertices = new Vector3[DiscSegments + 1];
+            var uvs = new Vector2[DiscSegments + 1];
+            var triangles = new int[DiscSegments * 6];
 
-            cachedInnerRadius = radius;
-            cachedInnerDiscMesh = BuildInnerDiscMesh(radius, segments);
-            return cachedInnerDiscMesh;
-        }
-
-        public static Mesh BuildInnerDiscMesh(float radius = 9.5f, int segments = 32)
-        {
-            Mesh mesh = new Mesh { name = "FlightRing_InnerDisc" };
-            Vector3[] vertices = new Vector3[segments + 1];
-            Vector2[] uvs = new Vector2[segments + 1];
-            int[] triangles = new int[segments * 6];
-
-            vertices[0] = Vector3.zero;
             uvs[0] = new Vector2(0.5f, 0.5f);
-
-            for (int i = 0; i < segments; i++)
+            for (int i = 0; i < DiscSegments; i++)
             {
-                float angle = (float)i / segments * Mathf.PI * 2f;
-                float x = Mathf.Cos(angle) * radius;
-                float y = Mathf.Sin(angle) * radius;
-                vertices[i + 1] = new Vector3(x, y, 0f);
-                uvs[i + 1] = new Vector2((x / radius + 1f) * 0.5f, (y / radius + 1f) * 0.5f);
+                float angle = (float)i / DiscSegments * Mathf.PI * 2f;
+                var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                vertices[i + 1] = direction * radius;
+                uvs[i + 1] = (direction + Vector2.one) * 0.5f;
             }
 
-            int tIdx = 0;
-            // Cara frontal
-            for (int i = 0; i < segments; i++)
+            for (int i = 0; i < DiscSegments; i++)
             {
-                int next = (i + 1) % segments;
-                triangles[tIdx++] = 0;
-                triangles[tIdx++] = i + 1;
-                triangles[tIdx++] = next + 1;
-            }
-            // Cara trasera
-            for (int i = 0; i < segments; i++)
-            {
-                int next = (i + 1) % segments;
-                triangles[tIdx++] = 0;
-                triangles[tIdx++] = next + 1;
-                triangles[tIdx++] = i + 1;
+                int current = i + 1, next = (i + 1) % DiscSegments + 1;
+                int front = i * 3, back = (DiscSegments + i) * 3;
+                triangles[front + 1] = current;
+                triangles[front + 2] = next;
+                triangles[back + 1] = next;
+                triangles[back + 2] = current;
             }
 
-            mesh.vertices = vertices;
-            mesh.uv = uvs;
-            mesh.triangles = triangles;
+            var mesh = new Mesh { name = "FlightRing_InnerDisc", vertices = vertices, uv = uvs, triangles = triangles };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;

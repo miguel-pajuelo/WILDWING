@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9167564618569917531}
   - component: {fileID: 1841934340098698342}
+  - component: {fileID: 4718250936617430285}
   - component: {fileID: 5475807712855454018}
   - component: {fileID: 2887773628807330216}
   - component: {fileID: 2072827364347823802}
@@ -50,17 +51,27 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Rings.FlightRing
   role: 2
+  detectionRadius: 21
+--- !u!114 &4718250936617430285
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 616455118082121826}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60b563b8eca75f64a8243701c8f875b2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Rings.FlightRingVisuals
   ringRadius: 17
   tubeRadius: 0.85
-  detectionRadius: 21
-  enablePulse: 1
-  rotateInnerField: 1
-  enableDirectionFunnel: 1
+  innerField: {fileID: 2601192676868354381}
+  directionParticles: {fileID: 3034272352521805006}
   materialStartGreen: {fileID: 2100000, guid: 735f5d2c4f503f848afe5f53dd69f954, type: 2}
   materialNextOrange: {fileID: 2100000, guid: 2c426942f3edae94b98166fb3b9e7e3c, type: 2}
   materialFutureGray: {fileID: 2100000, guid: 9520b024bd0ae6542a164d16e2efe754, type: 2}
   materialFinishGold: {fileID: 2100000, guid: 57ba79f11c34c9d4dbecdf2e193feaa5, type: 2}
-  materialInnerField: {fileID: 2100000, guid: ae400096f387682489fe6c8d1d74c423, type: 2}
 --- !u!33 &5475807712855454018
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -279,7 +290,7 @@ ParticleSystem:
   emitterVelocityMode: 1
   looping: 1
   prewarm: 0
-  playOnAwake: 1
+  playOnAwake: 0
   useUnscaledTime: 0
   autoRandomSeed: 1
   startDelay:
@@ -2473,7 +2484,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 0}
+  - {fileID: 2100000, guid: 4b8d2e6f1a9c4d7eb3f05a2c8e6d1f94, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

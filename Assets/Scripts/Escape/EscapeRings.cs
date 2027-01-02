@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Wildwing.Falcon;
@@ -46,11 +45,9 @@ namespace Wildwing.Escape
         private float progress;
         private float offRoute;
 
-        /// <summary>Aro cruzado; el parámetro es cuántos lleva seguidos.</summary>
-        public event Action<int> RingCrossed;
-
         public EscapeRouteSettings Settings => settings;
         public bool IsActive => route != null;
+        /// <summary>Aros cruzados seguidos, sin dejar pasar demasiado tiempo entre uno y otro.</summary>
         public int Chain { get; private set; }
         public bool HasNextRing => IsActive && nextRing < route.RingDistances.Count;
         public Vector3 NextRingPosition => pool[nextRing].transform.position;
@@ -80,7 +77,9 @@ namespace Wildwing.Escape
             for (int i = 0; i < route.RingDistances.Count; i++)
             {
                 float distance = route.RingDistances[i];
-                Ring(i).transform.SetPositionAndRotation(route.PositionAt(distance), Quaternion.LookRotation(route.DirectionAt(distance)));
+                FlightRing ring = Ring(i);
+                ring.Track(bird);
+                ring.transform.SetPositionAndRotation(route.PositionAt(distance), Quaternion.LookRotation(route.DirectionAt(distance)));
             }
             RefreshRings();
         }
@@ -88,7 +87,7 @@ namespace Wildwing.Escape
         public void End()
         {
             route = null;
-            foreach (FlightRing ring in pool) ring.SetVisible(false);
+            foreach (FlightRing ring in pool) ring.Hide();
             if (bird != null) bird.Updraft = 0f;
         }
 
@@ -115,7 +114,6 @@ namespace Wildwing.Escape
             bird.ApplyBoost(route.BoostSpeed + chainBonus * (Chain - 1), settings.boostDuration);
             FlightRingAudio.PlayRingPass(1f + 0.06f * Mathf.Min(Chain, 10));
             RefreshRings();
-            RingCrossed?.Invoke(Chain);
         }
 
         private void RefreshRings()
@@ -124,14 +122,17 @@ namespace Wildwing.Escape
             for (int i = 0; i < pool.Count; i++)
             {
                 bool visible = i < count && i >= firstLit && i <= nextRing + visibleAhead && !crossed.Contains(i);
-                pool[i].SetVisible(visible);
-                if (!visible) continue;
+                if (!visible)
+                {
+                    pool[i].Hide();
+                    continue;
+                }
 
                 RingRole role = i == count - 1 && i <= nextRing + reachableAhead ? RingRole.Finish
                               : i == nextRing ? RingRole.Next
                               : i <= nextRing + reachableAhead ? RingRole.Start
                               : RingRole.Future;
-                pool[i].SetRole(role);
+                pool[i].Show(role);
             }
         }
 

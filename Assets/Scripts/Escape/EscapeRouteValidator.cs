@@ -69,7 +69,7 @@ namespace Wildwing.Escape
                 time += TimeStep;
                 boost -= TimeStep;
                 speed = boost > 0f
-                    ? Mathf.MoveTowards(speed, route.BoostSpeed, BirdController.BoostAcceleration * TimeStep)
+                    ? Mathf.MoveTowards(speed, route.BoostSpeed, BirdAirspeed.BoostAcceleration * TimeStep)
                     : Mathf.MoveTowards(speed, UnboostedSpeed, SpeedLoss * TimeStep);
                 if (time > route.TurnAroundTime) travelled += speed * TimeStep;
 

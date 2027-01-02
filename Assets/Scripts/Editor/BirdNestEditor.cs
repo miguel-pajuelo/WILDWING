@@ -10,11 +10,7 @@ namespace Wildwing.Editor
     {
         private BirdNest nest;
 
-        private void OnEnable()
-        {
-            nest = (BirdNest)target;
-            if (nest != null) nest.InitializeNest();
-        }
+        private void OnEnable() => nest = (BirdNest)target;
 
         public override void OnInspectorGUI()
         {

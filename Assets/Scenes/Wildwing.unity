@@ -5146,9 +5146,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Wildwing.Environment.WorldBoundary
   center: {x: 1000, y: 0, z: 1000}
-  extentX: 980
-  extentZ: 980
-  cornerExponent: 4
+  radius: 980
   headwindZoneWidth: 65
   autoCenterOnTerrain: 1
   generateCloudWall: 1
@@ -5544,39 +5542,41 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BirdVisuals
   animator: {fileID: 0}
   model: {fileID: 0}
-  glidePoseTime: 0.25
-  divePoseTime: 0.75
-  flapStartPoseTime: 0
-  flapStartBlend: 0.12
-  normalFlapSpeed: 0.8
-  settleSpeed: 1
-  settleBraking: 2.5
-  animSpeedSmoothing: 8
-  glideFlexAmount: 0.04
-  glideFlexFrequency: 0.6
-  flexFadeInTime: 1.2
-  glideFlapCheckInterval: 1
-  glideFlapChance: 0.5
-  glideFlapCountWeights:
-  - 0.4
-  - 0.35
-  - 0.25
-  glideFlapSpeed: 0.4
+  wings:
+    glidePoseTime: 0.25
+    divePoseTime: 0.75
+    flapStartPoseTime: 0
+    flapStartBlend: 0.12
+    currentAnimTime: 0
+    normalFlapSpeed: 0.8
+    brakeFlapSpeed: 1.35
+    settleSpeed: 1
+    settleBraking: 2.5
+    animSpeedSmoothing: 8
+    glideFlexAmount: 0.04
+    glideFlexFrequency: 0.6
+    flexFadeInTime: 1.2
+    glideFlapCheckInterval: 1
+    glideFlapChance: 0.5
+    glideFlapCountWeights:
+    - 0.4
+    - 0.35
+    - 0.25
+    glideFlapSpeed: 0.4
+  fold:
+    leftWingRoot: {fileID: 0}
+    rightWingRoot: {fileID: 0}
+    diveFoldAmount: 1
+    foldedOutwardAngle: 8
+    foldedVerticalAngle: 5
+    foldSmoothing: 5
   flapBobHeight: 0.08
   flapBobPhase: 0
   turbulenceAngle: 2.5
   turbulenceFrequency: 0.5
   maxBankAngle: 40
   bankSmoothing: 6
-  brakeFlapSpeed: 1.35
   brakeFlutterIntensity: 2.5
-  leftWingRoot: {fileID: 0}
-  rightWingRoot: {fileID: 0}
-  diveFoldAmount: 1
-  foldedOutwardAngle: 8
-  foldedVerticalAngle: 5
-  foldSmoothing: 5
-  currentAnimTime: 0
 --- !u!114 &1783879317
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5590,57 +5590,59 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BirdController
   inputSource: {fileID: 0}
-  startFlightSpeed: 35
-  minFlightSpeed: 10
-  maxFlightSpeed: 110
-  maxFlapSpeed: 90
-  idleFlapThrust: 0.625
-  flapForwardImpulse: 16
-  flapMomentumBonus: 2
-  flapMomentumPerFlap: 0.2
-  flapMomentumDecay: 0.25
-  dragFlapping: 0.005
-  dragGliding: 0.0006
-  dragDiving: 0.0013
-  gravityMultiplier: 0.5
-  downhillGravityScale: 3
-  uphillGravityScale: 1
-  liftGravityScale: 1
-  stallSpeedThreshold: 12
-  stallSinkSpeed: 10
-  stallMinHorizontalSpeed: 10
-  groundAssistDuration: 8
-  groundAssistGravity: 5
-  diveClimbDamping: 25
-  glidePitch: 4
-  divePitch: 60
-  pitchResponse: 90
-  climbPitchAngle: 40
-  climbRateForFullPitch: 1.5
-  climbPitchResponse: 120
-  maxSteepClimbAngle: 75
-  steepnessPerFlap: 0.25
-  steepnessDecay: 4
-  levelOffDelay: 0.5
-  levelOffPitchResponse: 300
-  turnRate: 90
-  brakeDeceleration: 28
-  dragBraking: 0.012
-  brakePitchAngle: 75
-  brakePitchResponse: 140
-  brakeLift: 6.5
-  flapDuration: 1.1
-  flapHurryMultiplier: 2.5
-  maxQueuedFlaps: 2
-  climbMultiplier: 15
-  flapImpulse: 2.5
-  flapLiftMultiplier: 1.85
-  maxClimbRate: 4.5
-  climbBrake: 3
-  boostFadeTime: 0.6
-  debugSpeed: 0
-  debugAcceleration: 0
-  debugClimbVelocity: 0
+  wings:
+    flapDuration: 1.1
+    flapHurryMultiplier: 2.5
+    maxQueuedFlaps: 2
+  posture:
+    turnRate: 90
+    glidePitch: 4
+    divePitch: 60
+    pitchResponse: 90
+    climbPitchAngle: 40
+    climbPitchResponse: 120
+    levelOffPitchResponse: 300
+    maxSteepClimbAngle: 75
+    steepnessPerFlap: 0.25
+    steepnessDecay: 4
+    levelOffDelay: 0.5
+    brakePitchAngle: 75
+    brakePitchResponse: 140
+  airspeed:
+    startFlightSpeed: 35
+    minFlightSpeed: 10
+    maxFlightSpeed: 110
+    maxFlapSpeed: 90
+    stallMinHorizontalSpeed: 10
+    idleFlapThrust: 0.625
+    flapForwardImpulse: 16
+    flapMomentumBonus: 2
+    flapMomentumPerFlap: 0.2
+    flapMomentumDecay: 0.25
+    dragFlapping: 0.005
+    dragGliding: 0.0006
+    dragDiving: 0.0013
+    dragBraking: 0.012
+    brakeDeceleration: 28
+    downhillGravityScale: 3
+    uphillGravityScale: 1
+    boostFadeTime: 0.6
+  climb:
+    climbMultiplier: 15
+    flapImpulse: 2.5
+    flapLiftMultiplier: 1.85
+    liftGravityScale: 1
+    maxClimbRate: 4.5
+    climbRateForFullPitch: 1.5
+    climbBrake: 3
+    diveClimbDamping: 25
+    brakeLift: 6.5
+    stallSpeedThreshold: 12
+    stallSinkSpeed: 10
+  gravity:
+    gravityMultiplier: 0.5
+    groundAssistDuration: 8
+    groundAssistGravity: 5
 --- !u!114 &1783879318
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8479,23 +8481,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FlightPathMarker
   bird: {fileID: 1783879317}
-  viewCamera: {fileID: 0}
+  direction:
+    pitchMinCutoff: 1.5
+    pitchBeta: 0.04
+    pitchDerivativeCutoff: 1
   distanceAhead: 2.2
   heightAbove: 0.45
   minSpeedForVelocity: 1.5
-  headingSmoothTime: 0
-  pitchMinCutoff: 1.5
-  pitchBeta: 0.04
-  pitchDerivativeCutoff: 1
   arrowColor: {r: 1, g: 1, b: 1, a: 0.9}
   arrowLength: 0.45
   headLengthRatio: 0.45
   headRadiusRatio: 0.2
   shaftRadiusRatio: 0.08
   shadowBrightness: 0.55
-  constantScreenSize: 0
-  screenSize: 0.08
-  enablePulsing: 1
 --- !u!1 &1481050687
 GameObject:
   m_ObjectHideFlags: 0

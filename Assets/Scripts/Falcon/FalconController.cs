@@ -8,7 +8,7 @@ namespace Wildwing.Falcon
     /// <summary>
     /// Halcón enemigo: protege su nido y persigue a quien le roba los huevos, con su propia táctica de caza (HuntTactic).
     /// En cada paso de física percibe (FalconPerception), decide (el estado activo) y vuela (FalconFlightModel).
-    /// Los estados eligen a dónde ir; esta clase se encarga de no chocar con el terreno.
+    /// Los estados eligen a dónde ir; TerrainAvoidance corrige el rumbo para no chocar con el terreno.
     /// </summary>
     public class FalconController : MonoBehaviour
     {
@@ -33,6 +33,7 @@ namespace Wildwing.Falcon
         private readonly StateMachine machine = new StateMachine();
         private readonly FalconFlightModel flight = new FalconFlightModel();
         private TerrainProbe terrain;
+        private TerrainAvoidance avoidance;
         private HeistStage stage;
         private Vector3 previousPosition;  // las del paso de física anterior, para dibujar entre medias
         private Vector3 previousDirection;
@@ -70,8 +71,6 @@ namespace Wildwing.Falcon
         public Vector3 ViewDirection => Vector3.Slerp(previousDirection, flight.Direction, StepFraction);
         private static float StepFraction => Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
 
-        public string StateName => machine.Current?.GetType().Name ?? "-";
-
         /// <summary>¿Está encima del nido? Si no, es el momento de robar.</summary>
         public bool IsGuardingNest => !IsHunting && Vector3.Distance(flight.Position, NestPosition) < unguardedDistance;
         /// <summary>¿Ve a un jugador al que puede atacar?</summary>
@@ -98,6 +97,7 @@ namespace Wildwing.Falcon
             NestPosition = nestPosition;
             PreyHome = preyHome;
             terrain = new TerrainProbe(Terrain.activeTerrain);
+            avoidance = new TerrainAvoidance(terrain, flight);
         }
 
         // ------------------------------------------------------------------ avisos de la partida
@@ -196,12 +196,17 @@ namespace Wildwing.Falcon
         {
             Vector3 desired = (target - flight.Position).normalized;
             if (!IsStooping) desired = (desired + Flock.SeparationFor(this)).normalized;
-            desired = AvoidTerrain(desired, ref tucked, out bool avoiding);
-            IsTucked = tucked && desired.y < -0.05f;
-            flight.Step(desired, settings.chaseSpeed * speedFactor, tucked, avoiding || machine.Current is FetchEggState ? AcrobaticSettings : IsCommitted ? settings : chaseSettings, deltaTime);
 
-            float floor = terrain.HeightAt(flight.Position) + 3f;
-            if (flight.Position.y < floor) flight.Position.y = floor;
+            // En picado solo mira hasta su presa: si mirase más allá, se frenaría siempre antes de llegar.
+            bool avoiding = IsStooping
+                ? avoidance.Correct(ref desired, minClearance * 0.5f, Vector3.Distance(flight.Position, perception.PreyPosition))
+                : avoidance.Correct(ref desired, minClearance, float.MaxValue);
+            if (avoiding) tucked = false;
+
+            IsTucked = tucked && desired.y < -0.05f;
+            FalconFlightSettings agility = avoiding || machine.Current is FetchEggState ? AcrobaticSettings : IsCommitted ? settings : chaseSettings;
+            flight.Step(desired, settings.chaseSpeed * speedFactor, tucked, agility, deltaTime);
+            avoidance.KeepAboveGround();
         }
 
         public void RaiseStoopStarted() => StoopStarted?.Invoke();
@@ -236,28 +241,6 @@ namespace Wildwing.Falcon
                 acrobatic.acceleration *= 3f; // también frena de golpe
                 return acrobatic;
             }
-        }
-
-        /// <summary>Mira el terreno que tiene por delante y, si se va a acercar demasiado, corrige hacia arriba.</summary>
-        private Vector3 AvoidTerrain(Vector3 desired, ref bool tucked, out bool avoiding)
-        {
-            // En picado solo mira hasta su presa: si mirase más allá, se frenaría siempre antes de llegar.
-            float farthest = IsStooping ? Vector3.Distance(flight.Position, perception.PreyPosition) : float.MaxValue;
-            float clearance = IsStooping ? minClearance * 0.5f : minClearance;
-            float needed = 0f;
-            for (int i = 1; i <= 4; i++)
-            {
-                float distance = Mathf.Min(flight.Speed * 0.35f * i, farthest);
-                Vector3 ahead = flight.Position + Vector3.Slerp(flight.Direction, desired, 0.5f) * distance;
-                float missing = clearance - terrain.Clearance(ahead);
-                if (missing > 0f) needed = Mathf.Max(needed, missing / Mathf.Max(distance, 1f));
-            }
-            avoiding = needed > 0f;
-            if (!avoiding) return desired;
-
-            tucked = false;
-            desired.y = Mathf.Max(desired.y, 0f) + needed * 1.5f;
-            return desired.normalized;
         }
 
         private void OnDrawGizmosSelected()
